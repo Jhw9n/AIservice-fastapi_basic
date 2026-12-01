@@ -1,0 +1,5 @@
+$kind: collection
+description: 회원가입 → 조회 → 비밀번호 수정 → 탈퇴 순서로 실행하세요. 1번 회원가입이 성공하면 응답의 id가 컬렉션 변수 userId에 자동 저장됩니다.
+variables:
+  baseUrl: http://127.0.0.1:8000
+  userId: "1"

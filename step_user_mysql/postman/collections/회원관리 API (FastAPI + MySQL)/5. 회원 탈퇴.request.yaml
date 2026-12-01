@@ -1,0 +1,12 @@
+$kind: http-request
+url: "{{baseUrl}}/api/users/{{userId}}"
+method: DELETE
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+        "password": "newpass99"
+    }
+order: 6000

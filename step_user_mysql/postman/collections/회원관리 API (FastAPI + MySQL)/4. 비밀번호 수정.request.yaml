@@ -1,0 +1,13 @@
+$kind: http-request
+url: "{{baseUrl}}/api/users/{{userId}}/password"
+method: PUT
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+        "current_password": "pass1234",
+        "new_password": "newpass99"
+    }
+order: 5000

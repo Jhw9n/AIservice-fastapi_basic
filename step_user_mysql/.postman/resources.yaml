@@ -1,0 +1,15 @@
+# Use this workspace to collaborate
+workspace:
+  id: 0672811c-d081-4077-a7bc-26b0b1af0100
+
+# Each entry here maps a local resource to one or more corresponding objects in Postman Cloud
+
+cloudResources:
+  collections:
+    ../postman/collections/회원관리 API (FastAPI + MySQL): 0c94f2df-df1b-4210-8778-a94582a3e7e6
+
+# All resources in the `postman/` folder are automatically registered in Local View.
+# Point to additional files outside the `postman/` folder to register them individually. Example:
+#localResources:
+#  collections:
+#    - ../tests/E2E Test Collection/

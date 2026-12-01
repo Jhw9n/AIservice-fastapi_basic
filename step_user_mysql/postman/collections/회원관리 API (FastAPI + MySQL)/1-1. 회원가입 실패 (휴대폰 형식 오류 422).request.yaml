@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{baseUrl}}/api/users"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+        "name": "홍길동",
+        "phone": "01012345678",
+        "password": "pass1234"
+    }
+order: 2000
