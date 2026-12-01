@@ -12,24 +12,30 @@ PHONE_PATTERN = r"^010-\d{4}-\d{4}$"
 
 class UserCreate(BaseModel):
     # TODO 3-1: name(1~50자) / phone(PHONE_PATTERN) / password(8~20자) — 모두 필수
-    pass
+    name : str = Field(..., min_length=1, max_length=50, examples=["홍길동"])
+    phone: str = Field(..., pattern=PHONE_PATTERN, examples=["010-1234-5678"])
+    password: str = Field(..., min_length=8, max_length=20, examples=["password123"])
 
 
 class UserOut(BaseModel):
     # TODO 3-2: id / name / phone / created_at  (password 없음!)
-    pass
+    id: int
+    name: str
+    phone: str
+    created_at: datetime
 
 
 class PasswordUpdate(BaseModel):
     # TODO 3-3: current_password / new_password(8~20자)
-    pass
+    current_password: str
+    new_password: str = Field(..., min_length=8, max_length=20)
 
 
 class UserDelete(BaseModel):
     # TODO 3-4: password
-    pass
+    password: str
 
 
 class MessageOut(BaseModel):
     # TODO 3-5: message(str) — 수정·탈퇴 API의 응답 모델로 사용
-    pass
+    message: str

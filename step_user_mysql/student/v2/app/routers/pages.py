@@ -46,15 +46,57 @@ def validation_message(e: ValidationError) -> str:
 
 
 # TODO 8-1: render_detail(request, conn, user_id, msg="", error="", status_code=200)
+def render_detail(request: Request, conn, user_id: int, msg="", error="", status_code=200):
+    user = crud.get_user(conn, user_id)
+    if user is None:
+        raise HTTPException(status_code=404, detail="회원을 찾을 수 없습니다.")
+    return templates.TemplateResponse(request, "detail.html", {"user": user, "msg": msg, "error": error}, status_code=status_code)
 
 # TODO 8-2: page_index          GET  /
+@router.get("/")
+def page_index(request: Request, msg: str = "", conn=Depends(get_db)):
+    return templates.TemplateResponse(request, "index.html",
+        {"users": crud.get_users(conn), "msg": MESSAGES.get(msg, "")})
 
 # TODO 8-3: page_signup_form    GET  /signup                (conn 불필요)
+@router.get("/signup")
+def page_signup_form(request: Request):
+    return templates.TemplateResponse(request, "signup.html", {"error": "", "form": {}}) 
 
 # TODO 8-4: page_signup         POST /signup                (Form: name, phone, password)
+@router.post("/signup")
+def page_signup(request: Request, name: str = Form(...), phone: str = Form(...), password: str = Form(...), conn=Depends(get_db)):
+    form = {"name": name, "phone": phone}
+    try:
+        services.signup(conn, UserCreate(name=name, phone=phone, password=password))
+        return RedirectResponse("/?msg=signup", status_code=303)
+    except ValidationError as e:
+        return templates.TemplateResponse(request, "signup.html", {"error": validation_message(e), "form": form}, status_code=400)
+    except HTTPException as e:
+        return templates.TemplateResponse(request, "signup.html", {"error": e.detail, "form": form}, status_code=e.status_code)
 
 # TODO 8-5: page_detail         GET  /users/{user_id}
+@router.get("/users/{user_id}")
+def page_detail(request: Request, user_id: int, conn=Depends(get_db)):
+    msg = request.query_params.get("msg", "")
+    return render_detail(request, conn, user_id, msg=MESSAGES.get(msg, ""))
 
 # TODO 8-6: page_change_password POST /users/{user_id}/password  (Form: current_password, new_password)
+@router.post("/users/{user_id}/password")
+def page_change_password(request: Request, user_id: int, current_password: str = Form(...), new_password: str = Form(...), conn=Depends(get_db)):
+    try:
+        services.change_password(conn, user_id, current_password, new_password)
+        return RedirectResponse(f"/users/{user_id}?msg=password", status_code=303)
+    except ValidationError as e:
+        return render_detail(request, conn, user_id, error=validation_message(e), status_code=400)
+    except HTTPException as e:
+        return render_detail(request, conn, user_id, error=e.detail, status_code=e.status_code)
 
 # TODO 8-7: page_withdraw       POST /users/{user_id}/delete    (Form: password)
+@router.post("/users/{user_id}/delete")
+def page_withdraw(request: Request, user_id: int, password: str = Form(...), conn=Depends(get_db)):
+    try:
+        services.withdraw(conn, user_id, password)
+        return RedirectResponse(f"/?msg=deleted", status_code=303)
+    except HTTPException as e:
+        return render_detail(request, conn, user_id, error=e.detail, status_code=e.status_code)
