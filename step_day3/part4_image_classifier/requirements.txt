@@ -1,5 +1,0 @@
-# 실습 4 전용 (수업용 .venv에 없는 패키지) — Python 3.11 Windows 설치 파일 확인됨
-tensorflow==2.22.0            # 약 375MB (GPU가 없으면 tensorflow-cpu==2.22.0 도 가능)
-pillow==12.3.0
-numpy==2.2.6
-python-multipart==0.0.32      # UploadFile (수업용 .venv에 이미 있음)
