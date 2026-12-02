@@ -1,0 +1,7 @@
+# 검증 버전 고정 (C:\workspaces\fastapi_basic\.venv · Python 3.11.9 기준)
+# 01~06, 08 은 파이썬 기본 라이브러리만 사용 (설치 불필요)
+# 07 (FastAPI 실습) 에만 필요
+fastapi==0.162.5
+pydantic==2.14.4
+uvicorn==0.54.0
+httpx==0.28.1                 # 07/client.py (동시 요청)
