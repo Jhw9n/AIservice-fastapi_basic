@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>01 인코딩 · 해시 · bcrypt — 동작 원리</title><style>
+:root{--blue:#2563EB;--blue-l:#EFF6FF;--blue-b:#BFDBFE;--pur:#7C3AED;--pur-l:#F5F3FF;--pur-b:#DDD6FE;--ink:#0F172A;--muted:#64748B;--line:#E2E8F0;--panel:#F8FAFC;--red:#B42318}
+*{box-sizing:border-box}
+html,body{margin:0;background:#fff;color:var(--ink)}
+body{font-family:'D2Coding','JetBrains Mono','Cascadia Code',Consolas,'Malgun Gothic','Apple SD Gothic Neo',monospace;line-height:1.6}
+.bar{height:5px;background:linear-gradient(90deg,var(--blue),var(--pur))}
+.wrap{max-width:1180px;margin:0 auto;padding:28px 24px 48px}
+header .top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.badge{background:var(--pur);color:#fff;border-radius:999px;padding:3px 12px;font-size:13px;font-weight:700}
+h1{font-size:26px;margin:0;letter-spacing:-.3px}
+.sub{color:var(--muted);margin:8px 0 14px;font-size:14px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+.chip{border:1px solid var(--blue-b);background:var(--blue-l);color:var(--blue);border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700}
+.chip.p{border-color:var(--pur-b);background:var(--pur-l);color:var(--pur)}
+nav.toc{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0 6px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+nav.toc a{color:var(--ink);text-decoration:none;font-size:13px;padding:4px 10px;border-radius:8px;background:#fff;border:1px solid var(--line)}
+nav.toc a:hover{border-color:var(--blue);color:var(--blue)}
+section.card{border:1px solid var(--line);border-radius:14px;padding:18px 18px 12px;margin:20px 0;box-shadow:0 4px 14px rgba(15,23,42,.04)}
+section.card h2{font-size:18px;margin:0 0 4px;display:flex;align-items:center;gap:8px}
+section.card h2 .n{background:var(--blue);color:#fff;border-radius:8px;padding:0 8px;font-size:14px}
+.lead{color:#334155;margin:4px 0 12px;font-size:14px}
+svg{width:100%;height:auto;display:block;font-family:inherit}
+ul.notes{margin:10px 0 4px;padding-left:20px;font-size:13.5px;color:#334155}
+ul.notes li{margin:3px 0}
+code{background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:0 5px;font-size:.92em}
+.todo{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px;margin-top:6px}
+.todo div{border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px;background:#fff}
+.todo b{color:var(--pur)}
+footer{margin-top:28px;color:var(--muted);font-size:12px;border-top:1px solid var(--line);padding-top:12px}
+.pager{display:flex;justify-content:space-between;margin-top:14px;font-size:13px}
+.pager a{color:var(--blue);text-decoration:none;font-weight:700}
+table.cmp{width:100%;border-collapse:collapse;font-size:13.5px}
+table.cmp th,table.cmp td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+table.cmp th{background:var(--panel)}
+</style></head>
+<body><div class="bar"></div><div class="wrap">
+<header><div class="top"><span class="badge">인증과 세션 · 01</span><h1>인코딩 · 해시 · bcrypt</h1></div>
+<p class="sub">Base64 · SHA-256 · bcrypt가 각각 무엇을 보장하고 무엇을 보장하지 않는지</p><div class="chips"><span class="chip">01_encoding_hashing/main.py</span><span class="chip p">pytest 7개</span></div></header>
+<nav class="toc"><a href="#s1">1. 세 가지 변환 비교</a><a href="#s2">2. bcrypt 해시 문자열의 구조</a><a href="#s3">3. verify_password는 어떻게 맞다고 판단할까?</a><a href="#s4">4. == 대신 compare_digest를 쓰는 이유</a></nav>
+<section class="card" id="s1"><h2><span class="n">1</span>세 가지 변환 비교</h2><p class="lead">인증을 배우기 전에 꼭 구분할 것: <b>인코딩은 비밀이 아니고</b>, 해시는 되돌릴 수 없으며, 비밀번호는 <b>bcrypt</b>로 저장합니다.</p><svg viewBox="0 0 1100 345" role="img" xmlns="http://www.w3.org/2000/svg"><defs><marker id="ah-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563EB"/></marker><marker id="ah-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7C3AED"/></marker><marker id="ah-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#B42318"/></marker></defs><rect x="0" y="12" width="1100" height="100" rx="12" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.2"/>
+<text x="20" y="56.0" font-size="16" fill="#475569" font-weight="800" text-anchor="start" xml:space="preserve">Base64</text>
+<text x="20" y="78.0" font-size="12" fill="#64748B" font-weight="400" text-anchor="start" xml:space="preserve">인코딩</text>
+<rect x="0" y="124" width="1100" height="100" rx="12" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.2"/>
+<text x="20" y="168.0" font-size="16" fill="#2563EB" font-weight="800" text-anchor="start" xml:space="preserve">SHA-256</text>
+<text x="20" y="190.0" font-size="12" fill="#64748B" font-weight="400" text-anchor="start" xml:space="preserve">해시</text>
+<rect x="0" y="236" width="1100" height="100" rx="12" fill="#F5F3FF" stroke="#DDD6FE" stroke-width="1.2"/>
+<text x="20" y="280.0" font-size="16" fill="#7C3AED" font-weight="800" text-anchor="start" xml:space="preserve">bcrypt</text>
+<text x="20" y="302.0" font-size="12" fill="#64748B" font-weight="400" text-anchor="start" xml:space="preserve">비밀번호 해시</text>
+<rect x="170" y="39" width="200" height="46" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="170" y="36" width="200" height="46" rx="10" fill="#fff" stroke="#E2E8F0" stroke-width="1.4"/>
+<text x="270.0" y="62.6" font-size="13" fill="#475569" font-weight="800" text-anchor="middle" xml:space="preserve">"alice:password"</text>
+<path d="M372,59 L520,59" fill="none" stroke="#475569" stroke-width="1.7" marker-end="url(#ah-gray)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="409.95" y="38.5" width="72.1" height="17.5" rx="4" fill="#fff" stroke="none" stroke-width="1.2"/>
+<text x="446" y="51.0" font-size="11.5" fill="#475569" font-weight="700" text-anchor="middle" xml:space="preserve">b64encode</text>
+<rect x="524" y="39" width="260" height="46" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="524" y="36" width="260" height="46" rx="10" fill="#475569" stroke="#475569" stroke-width="1.4"/>
+<text x="654.0" y="62.6" font-size="13" fill="#fff" font-weight="800" text-anchor="middle" xml:space="preserve">"YWxpY2U6cGFzc3dvcmQ="</text>
+<path d="M600,86 L600,100 L270,100 L270,86" fill="none" stroke="#7C3AED" stroke-width="1.7" stroke-dasharray="6 5" marker-end="url(#ah-purple)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="320.75" y="83.5" width="228.50000000000003" height="17.5" rx="4" fill="#fff" stroke="none" stroke-width="1.2"/>
+<text x="435" y="96.0" font-size="11.5" fill="#7C3AED" font-weight="700" text-anchor="middle" xml:space="preserve">b64decode — 키 없이 누구나 원래대로</text>
+<text x="810" y="52.0" font-size="13" fill="#B42318" font-weight="800" text-anchor="start" xml:space="preserve">되돌릴 수 있음</text>
+<text x="810" y="74.0" font-size="12.5" fill="#334155" font-weight="400" text-anchor="start" xml:space="preserve">→ 비밀이 아님!</text>
+<text x="810" y="94.0" font-size="11.5" fill="#64748B" font-weight="400" text-anchor="start" xml:space="preserve">Basic 헤더·JWT·세션 쿠키</text>
+<rect x="170" y="137" width="200" height="36" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="170" y="134" width="200" height="36" rx="10" fill="#fff" stroke="#BFDBFE" stroke-width="1.4"/>
+<text x="270.0" y="155.4" font-size="12.5" fill="#2563EB" font-weight="800" text-anchor="middle" xml:space="preserve">"password"</text>
+<path d="M372,152 L520,152" fill="none" stroke="#2563EB" stroke-width="1.7" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="420.3" y="132.5" width="51.4" height="17.5" rx="4" fill="#fff" stroke="none" stroke-width="1.2"/>
+<text x="446.0" y="145.0" font-size="11.5" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">sha256</text>
+<rect x="524" y="137" width="260" height="36" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="524" y="134" width="260" height="36" rx="10" fill="#2563EB" stroke="#2563EB" stroke-width="1.4"/>
+<text x="654.0" y="155.4" font-size="12.5" fill="#fff" font-weight="800" text-anchor="middle" xml:space="preserve">5e884898…1d1542d8</text>
+<rect x="170" y="181" width="200" height="36" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="170" y="178" width="200" height="36" rx="10" fill="#fff" stroke="#BFDBFE" stroke-width="1.4"/>
+<text x="270.0" y="199.4" font-size="12.5" fill="#2563EB" font-weight="800" text-anchor="middle" xml:space="preserve">"Password"</text>
+<path d="M372,196 L520,196" fill="none" stroke="#2563EB" stroke-width="1.7" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="420.3" y="176.5" width="51.4" height="17.5" rx="4" fill="#fff" stroke="none" stroke-width="1.2"/>
+<text x="446.0" y="189.0" font-size="11.5" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">sha256</text>
+<rect x="524" y="181" width="260" height="36" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="524" y="178" width="260" height="36" rx="10" fill="#fff" stroke="#BFDBFE" stroke-width="1.4"/>
+<text x="654.0" y="199.4" font-size="12.5" fill="#2563EB" font-weight="800" text-anchor="middle" xml:space="preserve">e7cf3ef4…38ec221a</text>
+<text x="810" y="154.0" font-size="13" fill="#2563EB" font-weight="800" text-anchor="start" xml:space="preserve">되돌릴 수 없음</text>
+<text x="810" y="176.0" font-size="12.5" fill="#334155" font-weight="400" text-anchor="start" xml:space="preserve">같은 입력 = 항상 같은 출력</text>
+<text x="810" y="196.0" font-size="11.5" fill="#64748B" font-weight="400" text-anchor="start" xml:space="preserve">→ 미리 계산한 표로 역추적 위험</text>
+<rect x="170" y="249" width="200" height="36" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="170" y="246" width="200" height="36" rx="10" fill="#fff" stroke="#DDD6FE" stroke-width="1.4"/>
+<text x="270.0" y="267.3" font-size="12" fill="#7C3AED" font-weight="800" text-anchor="middle" xml:space="preserve">"password" + 랜덤 salt</text>
+<path d="M372,264 L520,264" fill="none" stroke="#7C3AED" stroke-width="1.7" marker-end="url(#ah-purple)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="400.75" y="244.5" width="90.5" height="17.5" rx="4" fill="#fff" stroke="none" stroke-width="1.2"/>
+<text x="446.0" y="257.0" font-size="11.5" fill="#7C3AED" font-weight="700" text-anchor="middle" xml:space="preserve">bcrypt (1회)</text>
+<rect x="524" y="249" width="260" height="36" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="524" y="246" width="260" height="36" rx="10" fill="#7C3AED" stroke="#7C3AED" stroke-width="1.4"/>
+<text x="654.0" y="267.3" font-size="12" fill="#fff" font-weight="800" text-anchor="middle" xml:space="preserve">$2b$12$ilMZY3as…k1QxW</text>
+<rect x="170" y="293" width="200" height="36" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="170" y="290" width="200" height="36" rx="10" fill="#fff" stroke="#DDD6FE" stroke-width="1.4"/>
+<text x="270.0" y="311.3" font-size="12" fill="#7C3AED" font-weight="800" text-anchor="middle" xml:space="preserve">"password" + 랜덤 salt</text>
+<path d="M372,308 L520,308" fill="none" stroke="#7C3AED" stroke-width="1.7" marker-end="url(#ah-purple)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="400.75" y="288.5" width="90.5" height="17.5" rx="4" fill="#fff" stroke="none" stroke-width="1.2"/>
+<text x="446.0" y="301.0" font-size="11.5" fill="#7C3AED" font-weight="700" text-anchor="middle" xml:space="preserve">bcrypt (2회)</text>
+<rect x="524" y="293" width="260" height="36" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="524" y="290" width="260" height="36" rx="10" fill="#fff" stroke="#DDD6FE" stroke-width="1.4"/>
+<text x="654.0" y="311.3" font-size="12" fill="#7C3AED" font-weight="800" text-anchor="middle" xml:space="preserve">$2b$12$Yw0vQ0CF…qT4fu</text>
+<text x="810" y="266.0" font-size="13" fill="#7C3AED" font-weight="800" text-anchor="start" xml:space="preserve">되돌릴 수 없음 + 매번 다름</text>
+<text x="810" y="288.0" font-size="12.5" fill="#334155" font-weight="400" text-anchor="start" xml:space="preserve">일부러 느림 (cost 12)</text>
+<text x="810" y="308.0" font-size="11.5" fill="#64748B" font-weight="400" text-anchor="start" xml:space="preserve">→ 비밀번호 저장은 이것</text></svg><ul class="notes"><li>SHA-256: <code>password</code> → <code>5e884898…1d1542d8</code>. 대문자 하나만 바뀌어도 완전히 다른 값이 됩니다.</li><li>bcrypt: 같은 비밀번호를 두 번 해시해도 결과가 다릅니다(실측 두 값 비교). 해시마다 랜덤 salt가 섞이기 때문입니다.</li></ul></section><section class="card" id="s2"><h2><span class="n">2</span>bcrypt 해시 문자열의 구조</h2><p class="lead"><code>hash_password("password")</code>의 실제 결과를 네 부분으로 나눈 것입니다.</p><svg viewBox="0 0 1100 210" role="img" xmlns="http://www.w3.org/2000/svg"><defs><marker id="ah-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563EB"/></marker><marker id="ah-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7C3AED"/></marker><marker id="ah-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#B42318"/></marker></defs><rect x="40" y="30" width="170" height="52" rx="8" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.2"/>
+<text x="125.0" y="63.0" font-size="18" fill="#475569" font-weight="800" text-anchor="middle" xml:space="preserve">$2b$</text>
+<path d="M44,92 L44,100 L206,100 L206,92" fill="none" stroke="#475569" stroke-width="1.5"/>
+<text x="125.0" y="124.0" font-size="13" fill="#475569" font-weight="800" text-anchor="middle" xml:space="preserve">알고리즘</text>
+<text x="125.0" y="144.0" font-size="11.5" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">bcrypt 버전 2b</text>
+<rect x="216" y="30" width="170" height="52" rx="8" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.2"/>
+<text x="301.0" y="63.0" font-size="18" fill="#2563EB" font-weight="800" text-anchor="middle" xml:space="preserve">12$</text>
+<path d="M220,92 L220,100 L382,100 L382,92" fill="none" stroke="#2563EB" stroke-width="1.5"/>
+<text x="301.0" y="124.0" font-size="13" fill="#2563EB" font-weight="800" text-anchor="middle" xml:space="preserve">cost</text>
+<text x="301.0" y="144.0" font-size="11.5" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">2¹² = 4,096번 반복</text>
+<rect x="392" y="30" width="265.60000000000014" height="52" rx="8" fill="#F5F3FF" stroke="#DDD6FE" stroke-width="1.2"/>
+<text x="524.8000000000001" y="63.0" font-size="18" fill="#7C3AED" font-weight="800" text-anchor="middle" xml:space="preserve">ilMZY3asVRvX57erGCF8Bu</text>
+<path d="M396,92 L396,100 L653.6000000000001,100 L653.6000000000001,92" fill="none" stroke="#7C3AED" stroke-width="1.5"/>
+<text x="524.8000000000001" y="124.0" font-size="13" fill="#7C3AED" font-weight="800" text-anchor="middle" xml:space="preserve">salt (22자)</text>
+<text x="524.8000000000001" y="144.0" font-size="11.5" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">해시할 때마다 랜덤</text>
+<rect x="663.6000000000001" y="30" width="362.8000000000002" height="52" rx="8" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.2"/>
+<text x="845.0000000000002" y="63.0" font-size="18" fill="#2563EB" font-weight="800" text-anchor="middle" xml:space="preserve">qvrrPOSa8h6G/zvogOMc/yC7t0k1QxW</text>
+<path d="M667.6000000000001,92 L667.6000000000001,100 L1022.4000000000003,100 L1022.4000000000003,92" fill="none" stroke="#2563EB" stroke-width="1.5"/>
+<text x="845.0000000000002" y="124.0" font-size="13" fill="#2563EB" font-weight="800" text-anchor="middle" xml:space="preserve">해시 (31자)</text>
+<text x="845.0000000000002" y="144.0" font-size="11.5" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">비밀번호 + salt의 결과</text>
+<text x="40" y="186.0" font-size="12.5" fill="#334155" font-weight="400" text-anchor="start" xml:space="preserve">전체 60자 — 해시 문자열 안에 salt와 cost가 함께 저장되어 있어서, 검증할 때 따로 저장해 둘 필요가 없습니다.</text></svg></section><section class="card" id="s3"><h2><span class="n">3</span>verify_password는 어떻게 맞다고 판단할까?</h2><p class="lead">해시는 되돌릴 수 없으므로, <b>같은 salt로 다시 계산해서 비교</b>합니다. <code>bcrypt.checkpw</code>가 이 과정을 모두 처리합니다.</p><svg viewBox="0 0 1100 220" role="img" xmlns="http://www.w3.org/2000/svg"><defs><marker id="ah-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563EB"/></marker><marker id="ah-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7C3AED"/></marker><marker id="ah-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#B42318"/></marker></defs><rect x="20" y="23" width="210" height="56" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="20" y="20" width="210" height="56" rx="10" fill="#fff" stroke="#E2E8F0" stroke-width="1.4"/>
+<text x="125.0" y="43.6" font-size="13" fill="#475569" font-weight="800" text-anchor="middle" xml:space="preserve">저장된 해시</text>
+<text x="125.0" y="71.1" font-size="11" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">$2b$12$ilMZ…k1QxW</text>
+<rect x="20" y="133" width="210" height="56" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="20" y="130" width="210" height="56" rx="10" fill="#fff" stroke="#BFDBFE" stroke-width="1.4"/>
+<text x="125.0" y="153.6" font-size="13" fill="#2563EB" font-weight="800" text-anchor="middle" xml:space="preserve">로그인 입력</text>
+<text x="125.0" y="181.1" font-size="11" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">"password"</text>
+<path d="M232,48 L290,48 L290,82" fill="none" stroke="#475569" stroke-width="1.7" marker-end="url(#ah-gray)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="250" y="87" width="190" height="56" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="250" y="84" width="190" height="56" rx="10" fill="#fff" stroke="#DDD6FE" stroke-width="1.4"/>
+<text x="345.0" y="107.6" font-size="13" fill="#7C3AED" font-weight="800" text-anchor="middle" xml:space="preserve">salt · cost 꺼내기</text>
+<text x="345.0" y="135.1" font-size="11" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">ilMZY3as… / 12</text>
+<path d="M442,112 L500,112" fill="none" stroke="#7C3AED" stroke-width="1.7" marker-end="url(#ah-purple)" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M232,158 L560,158 L560,142" fill="none" stroke="#2563EB" stroke-width="1.7" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="502" y="87" width="230" height="56" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="502" y="84" width="230" height="56" rx="10" fill="#7C3AED" stroke="#7C3AED" stroke-width="1.4"/>
+<text x="617.0" y="107.6" font-size="13" fill="#fff" font-weight="800" text-anchor="middle" xml:space="preserve">bcrypt(입력, 같은 salt)</text>
+<text x="617.0" y="135.1" font-size="11" fill="#E0E7FF" font-weight="400" text-anchor="middle" xml:space="preserve">다시 계산</text>
+<path d="M734,112 L800,112" fill="none" stroke="#7C3AED" stroke-width="1.7" marker-end="url(#ah-purple)" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M880,67.0 L960.0,112 L880,157.0 L800.0,112 Z" fill="#fff" stroke="#BFDBFE" stroke-width="1.5"/>
+<text x="880" y="108.0" font-size="12.5" fill="#0F172A" font-weight="700" text-anchor="middle" xml:space="preserve">저장된 해시와</text>
+<text x="880" y="124.0" font-size="12.5" fill="#0F172A" font-weight="700" text-anchor="middle" xml:space="preserve">같은가?</text>
+<path d="M960,112 L980,112 L980,64 L998,64" fill="none" stroke="#2563EB" stroke-width="1.7" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="986" y="92.0" font-size="11.5" fill="#2563EB" font-weight="700" text-anchor="start" xml:space="preserve">같음</text>
+<rect x="1000" y="47" width="90" height="40" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="1000" y="44" width="90" height="40" rx="10" fill="#2563EB" stroke="#2563EB" stroke-width="1.4"/>
+<text x="1045.0" y="67.6" font-size="13" fill="#fff" font-weight="800" text-anchor="middle" xml:space="preserve">True</text>
+<path d="M980,112 L980,160 L998,160" fill="none" stroke="#B42318" stroke-width="1.7" marker-end="url(#ah-red)" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="986" y="142.0" font-size="11.5" fill="#B42318" font-weight="700" text-anchor="start" xml:space="preserve">다름</text>
+<rect x="1000" y="143" width="90" height="40" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="1000" y="140" width="90" height="40" rx="10" fill="#B42318" stroke="#B42318" stroke-width="1.4"/>
+<text x="1045.0" y="163.6" font-size="13" fill="#fff" font-weight="800" text-anchor="middle" xml:space="preserve">False</text></svg></section><section class="card" id="s4"><h2><span class="n">4</span>== 대신 compare_digest를 쓰는 이유</h2><p class="lead">== 는 앞 글자가 많이 맞을수록 오래 걸립니다. 공격자는 <b>응답 시간 차이</b>로 한 글자씩 맞혀 갈 수 있습니다(타이밍 공격).</p><svg viewBox="0 0 1100 260" role="img" xmlns="http://www.w3.org/2000/svg"><defs><marker id="ah-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563EB"/></marker><marker id="ah-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7C3AED"/></marker><marker id="ah-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#B42318"/></marker></defs><text x="20" y="24.0" font-size="13" fill="#0F172A" font-weight="800" text-anchor="start" xml:space="preserve">저장된 값: password</text>
+<rect x="10" y="40" width="530" height="210" rx="12" fill="#fff" stroke="#FECDCA" stroke-width="1.2"/>
+<text x="28" y="64.0" font-size="13" fill="#B42318" font-weight="800" text-anchor="start" xml:space="preserve">==  (일반 비교) — 다른 글자를 만나면 즉시 멈춤</text>
+<rect x="560" y="40" width="530" height="210" rx="12" fill="#fff" stroke="#BFDBFE" stroke-width="1.2"/>
+<text x="578" y="64.0" font-size="13" fill="#2563EB" font-weight="800" text-anchor="start" xml:space="preserve">compare_digest — 항상 끝까지 비교</text>
+<rect x="28" y="84" width="26" height="30" rx="5" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.2"/>
+<text x="41" y="104.0" font-size="14" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">p</text>
+<rect x="58" y="84" width="26" height="30" rx="5" fill="#FEF3F2" stroke="#FECDCA" stroke-width="1.2"/>
+<text x="71" y="104.0" font-size="14" fill="#B42318" font-weight="700" text-anchor="middle" xml:space="preserve">X</text>
+<rect x="88" y="84" width="26" height="30" rx="5" fill="#fff" stroke="#E2E8F0" stroke-width="1.2"/>
+<text x="101" y="104.0" font-size="14" fill="#94A3B8" font-weight="700" text-anchor="middle" xml:space="preserve">s</text>
+<rect x="118" y="84" width="26" height="30" rx="5" fill="#fff" stroke="#E2E8F0" stroke-width="1.2"/>
+<text x="131" y="104.0" font-size="14" fill="#94A3B8" font-weight="700" text-anchor="middle" xml:space="preserve">s</text>
+<rect x="148" y="84" width="26" height="30" rx="5" fill="#fff" stroke="#E2E8F0" stroke-width="1.2"/>
+<text x="161" y="104.0" font-size="14" fill="#94A3B8" font-weight="700" text-anchor="middle" xml:space="preserve">w</text>
+<rect x="178" y="84" width="26" height="30" rx="5" fill="#fff" stroke="#E2E8F0" stroke-width="1.2"/>
+<text x="191" y="104.0" font-size="14" fill="#94A3B8" font-weight="700" text-anchor="middle" xml:space="preserve">o</text>
+<rect x="208" y="84" width="26" height="30" rx="5" fill="#fff" stroke="#E2E8F0" stroke-width="1.2"/>
+<text x="221" y="104.0" font-size="14" fill="#94A3B8" font-weight="700" text-anchor="middle" xml:space="preserve">r</text>
+<rect x="238" y="84" width="26" height="30" rx="5" fill="#fff" stroke="#E2E8F0" stroke-width="1.2"/>
+<text x="251" y="104.0" font-size="14" fill="#94A3B8" font-weight="700" text-anchor="middle" xml:space="preserve">d</text>
+<rect x="290" y="92" width="44" height="14" rx="4" fill="#B42318" stroke="none" stroke-width="1.2"/>
+<text x="340" y="104.0" font-size="11" fill="#B42318" font-weight="700" text-anchor="start" xml:space="preserve">2글자 비교</text>
+<rect x="578" y="84" width="26" height="30" rx="5" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.2"/>
+<text x="591" y="104.0" font-size="14" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">p</text>
+<rect x="608" y="84" width="26" height="30" rx="5" fill="#FEF3F2" stroke="#FECDCA" stroke-width="1.2"/>
+<text x="621" y="104.0" font-size="14" fill="#B42318" font-weight="700" text-anchor="middle" xml:space="preserve">X</text>
+<rect x="638" y="84" width="26" height="30" rx="5" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.2"/>
+<text x="651" y="104.0" font-size="14" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">s</text>
+<rect x="668" y="84" width="26" height="30" rx="5" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.2"/>
+<text x="681" y="104.0" font-size="14" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">s</text>
+<rect x="698" y="84" width="26" height="30" rx="5" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.2"/>
+<text x="711" y="104.0" font-size="14" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">w</text>
+<rect x="728" y="84" width="26" height="30" rx="5" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.2"/>
+<text x="741" y="104.0" font-size="14" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">o</text>
+<rect x="758" y="84" width="26" height="30" rx="5" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.2"/>
+<text x="771" y="104.0" font-size="14" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">r</text>
+<rect x="788" y="84" width="26" height="30" rx="5" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.2"/>
+<text x="801" y="104.0" font-size="14" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">d</text>
+<rect x="840" y="92" width="176" height="14" rx="4" fill="#2563EB" stroke="none" stroke-width="1.2"/>
+<text x="1022" y="104.0" font-size="11" fill="#2563EB" font-weight="700" text-anchor="start" xml:space="preserve">8글자</text>
+<rect x="28" y="138" width="26" height="30" rx="5" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.2"/>
+<text x="41" y="158.0" font-size="14" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">p</text>
+<rect x="58" y="138" width="26" height="30" rx="5" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.2"/>
+<text x="71" y="158.0" font-size="14" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">a</text>
+<rect x="88" y="138" width="26" height="30" rx="5" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.2"/>
+<text x="101" y="158.0" font-size="14" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">s</text>
+<rect x="118" y="138" width="26" height="30" rx="5" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.2"/>
+<text x="131" y="158.0" font-size="14" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">s</text>
+<rect x="148" y="138" width="26" height="30" rx="5" fill="#FEF3F2" stroke="#FECDCA" stroke-width="1.2"/>
+<text x="161" y="158.0" font-size="14" fill="#B42318" font-weight="700" text-anchor="middle" xml:space="preserve">X</text>
+<rect x="178" y="138" width="26" height="30" rx="5" fill="#fff" stroke="#E2E8F0" stroke-width="1.2"/>
+<text x="191" y="158.0" font-size="14" fill="#94A3B8" font-weight="700" text-anchor="middle" xml:space="preserve">o</text>
+<rect x="208" y="138" width="26" height="30" rx="5" fill="#fff" stroke="#E2E8F0" stroke-width="1.2"/>
+<text x="221" y="158.0" font-size="14" fill="#94A3B8" font-weight="700" text-anchor="middle" xml:space="preserve">r</text>
+<rect x="238" y="138" width="26" height="30" rx="5" fill="#fff" stroke="#E2E8F0" stroke-width="1.2"/>
+<text x="251" y="158.0" font-size="14" fill="#94A3B8" font-weight="700" text-anchor="middle" xml:space="preserve">d</text>
+<rect x="290" y="146" width="110" height="14" rx="4" fill="#B42318" stroke="none" stroke-width="1.2"/>
+<text x="406" y="158.0" font-size="11" fill="#B42318" font-weight="700" text-anchor="start" xml:space="preserve">5글자 비교</text>
+<rect x="578" y="138" width="26" height="30" rx="5" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.2"/>
+<text x="591" y="158.0" font-size="14" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">p</text>
+<rect x="608" y="138" width="26" height="30" rx="5" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.2"/>
+<text x="621" y="158.0" font-size="14" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">a</text>
+<rect x="638" y="138" width="26" height="30" rx="5" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.2"/>
+<text x="651" y="158.0" font-size="14" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">s</text>
+<rect x="668" y="138" width="26" height="30" rx="5" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.2"/>
+<text x="681" y="158.0" font-size="14" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">s</text>
+<rect x="698" y="138" width="26" height="30" rx="5" fill="#FEF3F2" stroke="#FECDCA" stroke-width="1.2"/>
+<text x="711" y="158.0" font-size="14" fill="#B42318" font-weight="700" text-anchor="middle" xml:space="preserve">X</text>
+<rect x="728" y="138" width="26" height="30" rx="5" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.2"/>
+<text x="741" y="158.0" font-size="14" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">o</text>
+<rect x="758" y="138" width="26" height="30" rx="5" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.2"/>
+<text x="771" y="158.0" font-size="14" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">r</text>
+<rect x="788" y="138" width="26" height="30" rx="5" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.2"/>
+<text x="801" y="158.0" font-size="14" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">d</text>
+<rect x="840" y="146" width="176" height="14" rx="4" fill="#2563EB" stroke="none" stroke-width="1.2"/>
+<text x="1022" y="158.0" font-size="11" fill="#2563EB" font-weight="700" text-anchor="start" xml:space="preserve">8글자</text>
+<rect x="28" y="192" width="26" height="30" rx="5" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.2"/>
+<text x="41" y="212.0" font-size="14" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">p</text>
+<rect x="58" y="192" width="26" height="30" rx="5" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.2"/>
+<text x="71" y="212.0" font-size="14" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">a</text>
+<rect x="88" y="192" width="26" height="30" rx="5" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.2"/>
+<text x="101" y="212.0" font-size="14" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">s</text>
+<rect x="118" y="192" width="26" height="30" rx="5" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.2"/>
+<text x="131" y="212.0" font-size="14" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">s</text>
+<rect x="148" y="192" width="26" height="30" rx="5" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.2"/>
+<text x="161" y="212.0" font-size="14" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">w</text>
+<rect x="178" y="192" width="26" height="30" rx="5" fill="#FEF3F2" stroke="#FECDCA" stroke-width="1.2"/>
+<text x="191" y="212.0" font-size="14" fill="#B42318" font-weight="700" text-anchor="middle" xml:space="preserve">X</text>
+<rect x="208" y="192" width="26" height="30" rx="5" fill="#fff" stroke="#E2E8F0" stroke-width="1.2"/>
+<text x="221" y="212.0" font-size="14" fill="#94A3B8" font-weight="700" text-anchor="middle" xml:space="preserve">r</text>
+<rect x="238" y="192" width="26" height="30" rx="5" fill="#fff" stroke="#E2E8F0" stroke-width="1.2"/>
+<text x="251" y="212.0" font-size="14" fill="#94A3B8" font-weight="700" text-anchor="middle" xml:space="preserve">d</text>
+<rect x="290" y="200" width="132" height="14" rx="4" fill="#B42318" stroke="none" stroke-width="1.2"/>
+<text x="428" y="212.0" font-size="11" fill="#B42318" font-weight="700" text-anchor="start" xml:space="preserve">6글자 비교</text>
+<rect x="578" y="192" width="26" height="30" rx="5" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.2"/>
+<text x="591" y="212.0" font-size="14" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">p</text>
+<rect x="608" y="192" width="26" height="30" rx="5" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.2"/>
+<text x="621" y="212.0" font-size="14" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">a</text>
+<rect x="638" y="192" width="26" height="30" rx="5" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.2"/>
+<text x="651" y="212.0" font-size="14" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">s</text>
+<rect x="668" y="192" width="26" height="30" rx="5" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.2"/>
+<text x="681" y="212.0" font-size="14" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">s</text>
+<rect x="698" y="192" width="26" height="30" rx="5" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.2"/>
+<text x="711" y="212.0" font-size="14" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">w</text>
+<rect x="728" y="192" width="26" height="30" rx="5" fill="#FEF3F2" stroke="#FECDCA" stroke-width="1.2"/>
+<text x="741" y="212.0" font-size="14" fill="#B42318" font-weight="700" text-anchor="middle" xml:space="preserve">X</text>
+<rect x="758" y="192" width="26" height="30" rx="5" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.2"/>
+<text x="771" y="212.0" font-size="14" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">r</text>
+<rect x="788" y="192" width="26" height="30" rx="5" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.2"/>
+<text x="801" y="212.0" font-size="14" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">d</text>
+<rect x="840" y="200" width="176" height="14" rx="4" fill="#2563EB" stroke="none" stroke-width="1.2"/>
+<text x="1022" y="212.0" font-size="11" fill="#2563EB" font-weight="700" text-anchor="start" xml:space="preserve">8글자</text></svg><ul class="notes"><li><code>secrets.compare_digest</code>는 결과와 상관없이 항상 같은 시간이 걸리도록 비교합니다. 02 Basic 인증에서 비밀번호를 비교할 때 사용합니다.</li></ul></section>
+<section class="card" id="todo"><h2><span class="n">✓</span>main.py TODO와 그림 연결</h2><p class="lead">그림의 각 부분이 학생용 main.py의 어느 TODO인지 표시했습니다.</p><div class="todo"><div><b>TODO 1·2</b> b64_encode / b64_decode → 그림 1 Base64</div><div><b>TODO 3</b> basic_auth_header → 그림 1 (02 Basic 헤더)</div><div><b>TODO 4</b> sha256_hex → 그림 1 SHA-256</div><div><b>TODO 5</b> hash_password / verify_password → 그림 2·3</div><div><b>TODO 6</b> safe_equals → 그림 4</div></div></section>
+<div class="pager"><a href="index.html">← 전체 목차</a><a href="index.html">목차</a><a href="02_basic_auth.html">02 HTTP Basic 인증 →</a></div>
+<footer>step_auth/01_encoding_hashing</footer>
+</div></body></html>

@@ -28,16 +28,27 @@ def get_current_username(credentials: HTTPBasicCredentials = Depends(security)) 
     #      raise HTTPException(status_code=401, detail="Unauthorized",
     #                          headers={"WWW-Authenticate": "Basic"})
     #   ④ credentials.username 반환
-    pass
+    saved = USERS.get(credentials.username)
+    ok = secrets.compare_digest(credentials.password.encode("utf-8"),
+                                  (saved or "x" * 16).encode("utf-8"))
+    print(f"username={credentials.username!r} saved={saved!r} ok={ok}") 
+    if saved is None or not ok:
+        raise HTTPException(status_code=401, detail="Unauthorized",headers={"WWW-Authenticate": "Basic"})
+    return credentials.username
+
 
 
 # TODO 2: GET /public → {"message": "누구나 볼 수 있음"}  (인증 없음)
-
+@app.get("/public")
+def public():
+    return {"message": "누구나 볼 수 있음"}
 
 # TODO 3: GET /users/me → {"username": username}
 #   매개변수: username: str = Depends(get_current_username)
 #   → 이 함수가 실행되기 "전에" 인증 검사가 먼저 실행됨
-
+@app.get("/users/me")
+def read_current_user(username: str = Depends(get_current_username)):
+    return {"username": username}
 
 # ---------------------------------------------------------------------
 # 🤔 생각해 보기

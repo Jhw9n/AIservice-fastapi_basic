@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>04 JWT 로그인 API — 동작 원리</title><style>
+:root{--blue:#2563EB;--blue-l:#EFF6FF;--blue-b:#BFDBFE;--pur:#7C3AED;--pur-l:#F5F3FF;--pur-b:#DDD6FE;--ink:#0F172A;--muted:#64748B;--line:#E2E8F0;--panel:#F8FAFC;--red:#B42318}
+*{box-sizing:border-box}
+html,body{margin:0;background:#fff;color:var(--ink)}
+body{font-family:'D2Coding','JetBrains Mono','Cascadia Code',Consolas,'Malgun Gothic','Apple SD Gothic Neo',monospace;line-height:1.6}
+.bar{height:5px;background:linear-gradient(90deg,var(--blue),var(--pur))}
+.wrap{max-width:1180px;margin:0 auto;padding:28px 24px 48px}
+header .top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.badge{background:var(--pur);color:#fff;border-radius:999px;padding:3px 12px;font-size:13px;font-weight:700}
+h1{font-size:26px;margin:0;letter-spacing:-.3px}
+.sub{color:var(--muted);margin:8px 0 14px;font-size:14px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+.chip{border:1px solid var(--blue-b);background:var(--blue-l);color:var(--blue);border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700}
+.chip.p{border-color:var(--pur-b);background:var(--pur-l);color:var(--pur)}
+nav.toc{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0 6px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+nav.toc a{color:var(--ink);text-decoration:none;font-size:13px;padding:4px 10px;border-radius:8px;background:#fff;border:1px solid var(--line)}
+nav.toc a:hover{border-color:var(--blue);color:var(--blue)}
+section.card{border:1px solid var(--line);border-radius:14px;padding:18px 18px 12px;margin:20px 0;box-shadow:0 4px 14px rgba(15,23,42,.04)}
+section.card h2{font-size:18px;margin:0 0 4px;display:flex;align-items:center;gap:8px}
+section.card h2 .n{background:var(--blue);color:#fff;border-radius:8px;padding:0 8px;font-size:14px}
+.lead{color:#334155;margin:4px 0 12px;font-size:14px}
+svg{width:100%;height:auto;display:block;font-family:inherit}
+ul.notes{margin:10px 0 4px;padding-left:20px;font-size:13.5px;color:#334155}
+ul.notes li{margin:3px 0}
+code{background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:0 5px;font-size:.92em}
+.todo{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px;margin-top:6px}
+.todo div{border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px;background:#fff}
+.todo b{color:var(--pur)}
+footer{margin-top:28px;color:var(--muted);font-size:12px;border-top:1px solid var(--line);padding-top:12px}
+.pager{display:flex;justify-content:space-between;margin-top:14px;font-size:13px}
+.pager a{color:var(--blue);text-decoration:none;font-weight:700}
+table.cmp{width:100%;border-collapse:collapse;font-size:13.5px}
+table.cmp th,table.cmp td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+table.cmp th{background:var(--panel)}
+</style></head>
+<body><div class="bar"></div><div class="wrap">
+<header><div class="top"><span class="badge">인증과 세션 · 04</span><h1>JWT 로그인 API</h1></div>
+<p class="sub">OAuth2 Password 흐름: 로그인으로 토큰을 받고, 이후 요청은 Authorization: Bearer 헤더로</p><div class="chips"><span class="chip">04_jwt_api/main.py</span><span class="chip p">pytest 11개</span><span class="chip">OAuth2PasswordBearer</span><span class="chip p">401 vs 403</span></div></header>
+<nav class="toc"><a href="#s1">1. ① 로그인 — 토큰 발급</a><a href="#s2">2. ② 보호된 API 호출</a><a href="#s3">3. ③ 의존성 체인 — /me 와 /admin</a><a href="#s4">4. ④ 상태 코드가 결정되는 순서</a></nav>
+<section class="card" id="s1"><h2><span class="n">1</span>① 로그인 — 토큰 발급</h2><p class="lead">Swagger의 <b>[Authorize]</b> 버튼도 이 <code>POST /token</code>을 form 형식으로 호출합니다(<code>tokenUrl="token"</code>).</p><svg viewBox="0 0 1100 420" role="img" xmlns="http://www.w3.org/2000/svg"><defs><marker id="ah-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563EB"/></marker><marker id="ah-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7C3AED"/></marker><marker id="ah-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#B42318"/></marker></defs><line x1="110" y1="62" x2="110" y2="405" stroke="#E2E8F0" stroke-width="1.5" stroke-dasharray="4 5"/>
+<rect x="5.0" y="10" width="210" height="52" rx="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.3"/>
+<text x="110" y="32.0" font-size="13" fill="#475569" font-weight="800" text-anchor="middle" xml:space="preserve">클라이언트</text>
+<text x="110" y="50.0" font-size="10.5" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">Swagger / Postman</text>
+<line x1="380" y1="62" x2="380" y2="405" stroke="#E2E8F0" stroke-width="1.5" stroke-dasharray="4 5"/>
+<rect x="275.0" y="10" width="210" height="52" rx="10" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.3"/>
+<text x="380" y="32.0" font-size="13" fill="#2563EB" font-weight="800" text-anchor="middle" xml:space="preserve">POST /token</text>
+<text x="380" y="50.0" font-size="10.5" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">login()</text>
+<line x1="650" y1="62" x2="650" y2="405" stroke="#E2E8F0" stroke-width="1.5" stroke-dasharray="4 5"/>
+<rect x="545.0" y="10" width="210" height="52" rx="10" fill="#F5F3FF" stroke="#DDD6FE" stroke-width="1.3"/>
+<text x="650" y="32.0" font-size="13" fill="#7C3AED" font-weight="800" text-anchor="middle" xml:space="preserve">USERS_DB + bcrypt</text>
+<text x="650" y="50.0" font-size="10.5" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">비밀번호 확인</text>
+<line x1="940" y1="62" x2="940" y2="405" stroke="#E2E8F0" stroke-width="1.5" stroke-dasharray="4 5"/>
+<rect x="835.0" y="10" width="210" height="52" rx="10" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.3"/>
+<text x="940" y="32.0" font-size="13" fill="#2563EB" font-weight="800" text-anchor="middle" xml:space="preserve">create_access_token</text>
+<text x="940" y="50.0" font-size="10.5" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">JWT 발급</text>
+<path d="M116,100 L372,100" fill="none" stroke="#2563EB" stroke-width="1.7" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="101.99999999999994" y="80.5" width="286.0000000000001" height="17.5" rx="4" fill="#fff" stroke="none" stroke-width="1.2"/>
+<text x="245.0" y="93.0" font-size="11.5" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">form: username=alice &amp; password=password</text>
+<text x="394" y="128.0" font-size="11.5" fill="#64748B" font-weight="400" text-anchor="start" xml:space="preserve">OAuth2PasswordRequestForm이 form 파싱</text>
+<path d="M386,160 L642,160" fill="none" stroke="#7C3AED" stroke-width="1.7" marker-end="url(#ah-purple)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="437.54999999999995" y="140.5" width="154.90000000000006" height="17.5" rx="4" fill="#fff" stroke="none" stroke-width="1.2"/>
+<text x="515.0" y="153.0" font-size="11.5" fill="#7C3AED" font-weight="700" text-anchor="middle" xml:space="preserve">USERS_DB.get('alice')</text>
+<path d="M644,192 L388,192" fill="none" stroke="#7C3AED" stroke-width="1.7" stroke-dasharray="6 5" marker-end="url(#ah-purple)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="454.79999999999995" y="172.5" width="120.40000000000003" height="17.5" rx="4" fill="#fff" stroke="none" stroke-width="1.2"/>
+<text x="515.0" y="185.0" font-size="11.5" fill="#7C3AED" font-weight="700" text-anchor="middle" xml:space="preserve">bcrypt.checkpw ✓</text>
+<path d="M386,226 L932,226" fill="none" stroke="#2563EB" stroke-width="1.7" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="518.1499999999999" y="206.5" width="283.70000000000016" height="17.5" rx="4" fill="#fff" stroke="none" stroke-width="1.2"/>
+<text x="660.0" y="219.0" font-size="11.5" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">{"sub":"alice","role":"user"} + exp 30분</text>
+<path d="M934,258 L388,258" fill="none" stroke="#2563EB" stroke-width="1.7" stroke-dasharray="6 5" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="617.05" y="238.5" width="85.9" height="17.5" rx="4" fill="#fff" stroke="none" stroke-width="1.2"/>
+<text x="660.0" y="251.0" font-size="11.5" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">eyJhbGciOi…</text>
+<path d="M374,292 L118,292" fill="none" stroke="#2563EB" stroke-width="1.7" stroke-dasharray="6 5" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="70.95000000000005" y="272.5" width="348.0999999999999" height="17.5" rx="4" fill="#fff" stroke="none" stroke-width="1.2"/>
+<text x="245.0" y="285.0" font-size="11.5" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">200 {"access_token":"eyJ…","token_type":"bearer"}</text>
+<rect x="20" y="316" width="1060" height="80" rx="10" fill="#FEF3F2" stroke="#FECDCA" stroke-width="1.2"/>
+<text x="36" y="342.0" font-size="12.5" fill="#B42318" font-weight="800" text-anchor="start" xml:space="preserve">비밀번호가 틀리거나 사용자가 없으면</text>
+<text x="36" y="366.0" font-size="12.5" fill="#0F172A" font-weight="700" text-anchor="start" xml:space="preserve">401 {"detail":"Incorrect username or password"}  +  WWW-Authenticate: Bearer</text>
+<text x="36" y="386.0" font-size="11.5" fill="#64748B" font-weight="400" text-anchor="start" xml:space="preserve">※ 어느 쪽이 틀렸는지 알려 주지 않음 (아이디 존재 여부 노출 방지)</text></svg></section><section class="card" id="s2"><h2><span class="n">2</span>② 보호된 API 호출</h2><p class="lead">토큰을 꺼내는 일은 <code>OAuth2PasswordBearer</code>, 토큰을 사용자로 바꾸는 일은 <code>get_current_user</code>가 맡습니다.</p><svg viewBox="0 0 1100 380" role="img" xmlns="http://www.w3.org/2000/svg"><defs><marker id="ah-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563EB"/></marker><marker id="ah-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7C3AED"/></marker><marker id="ah-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#B42318"/></marker></defs><line x1="110" y1="62" x2="110" y2="365" stroke="#E2E8F0" stroke-width="1.5" stroke-dasharray="4 5"/>
+<rect x="5.0" y="10" width="210" height="52" rx="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.3"/>
+<text x="110" y="32.0" font-size="13" fill="#475569" font-weight="800" text-anchor="middle" xml:space="preserve">클라이언트</text>
+<text x="110" y="50.0" font-size="10.5" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">토큰 보관 중</text>
+<line x1="380" y1="62" x2="380" y2="365" stroke="#E2E8F0" stroke-width="1.5" stroke-dasharray="4 5"/>
+<rect x="275.0" y="10" width="210" height="52" rx="10" fill="#F5F3FF" stroke="#DDD6FE" stroke-width="1.3"/>
+<text x="380" y="32.0" font-size="13" fill="#7C3AED" font-weight="800" text-anchor="middle" xml:space="preserve">oauth2_scheme</text>
+<text x="380" y="50.0" font-size="10.5" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">OAuth2PasswordBearer</text>
+<line x1="650" y1="62" x2="650" y2="365" stroke="#E2E8F0" stroke-width="1.5" stroke-dasharray="4 5"/>
+<rect x="545.0" y="10" width="210" height="52" rx="10" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.3"/>
+<text x="650" y="32.0" font-size="13" fill="#2563EB" font-weight="800" text-anchor="middle" xml:space="preserve">get_current_user</text>
+<text x="650" y="50.0" font-size="10.5" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">토큰 → 사용자</text>
+<line x1="940" y1="62" x2="940" y2="365" stroke="#E2E8F0" stroke-width="1.5" stroke-dasharray="4 5"/>
+<rect x="835.0" y="10" width="210" height="52" rx="10" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.3"/>
+<text x="940" y="32.0" font-size="13" fill="#2563EB" font-weight="800" text-anchor="middle" xml:space="preserve">read_me</text>
+<text x="940" y="50.0" font-size="10.5" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">GET /me</text>
+<path d="M116,100 L372,100" fill="none" stroke="#2563EB" stroke-width="1.7" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="126.14999999999993" y="80.5" width="237.70000000000013" height="17.5" rx="4" fill="#fff" stroke="none" stroke-width="1.2"/>
+<text x="245.0" y="93.0" font-size="11.5" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">Authorization: Bearer eyJhbGciOi…</text>
+<path d="M386,134 L642,134" fill="none" stroke="#7C3AED" stroke-width="1.7" marker-end="url(#ah-purple)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="437.54999999999995" y="114.5" width="154.90000000000006" height="17.5" rx="4" fill="#fff" stroke="none" stroke-width="1.2"/>
+<text x="515.0" y="127.0" font-size="11.5" fill="#7C3AED" font-weight="700" text-anchor="middle" xml:space="preserve">token = "eyJhbGciOi…"</text>
+<text x="664" y="166.0" font-size="11.5" fill="#2563EB" font-weight="700" text-anchor="start" xml:space="preserve">jwt.decode → {"sub":"alice","role":"user","exp":…}</text>
+<text x="664" y="186.0" font-size="11.5" fill="#2563EB" font-weight="700" text-anchor="start" xml:space="preserve">USERS_DB.get(sub) → user</text>
+<path d="M656,214 L932,214" fill="none" stroke="#2563EB" stroke-width="1.7" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="699.15" y="194.5" width="191.70000000000007" height="17.5" rx="4" fill="#fff" stroke="none" stroke-width="1.2"/>
+<text x="795.0" y="207.0" font-size="11.5" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">user (hashed_password 포함)</text>
+<path d="M934,250 L118,250" fill="none" stroke="#2563EB" stroke-width="1.7" stroke-dasharray="6 5" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="388.8999999999999" y="230.5" width="272.20000000000016" height="17.5" rx="4" fill="#fff" stroke="none" stroke-width="1.2"/>
+<text x="525.0" y="243.0" font-size="11.5" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">200 {"username":"alice","role":"user"}</text>
+<text x="850" y="282.0" font-size="11.5" fill="#7C3AED" font-weight="700" text-anchor="start" xml:space="preserve">해시는 응답에서 제외</text>
+<rect x="20" y="300" width="1060" height="56" rx="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.2"/>
+<text x="36" y="324.0" font-size="12.5" fill="#0F172A" font-weight="800" text-anchor="start" xml:space="preserve">왜 payload의 role만 믿지 않고 DB를 다시 볼까?</text>
+<text x="36" y="344.0" font-size="12" fill="#334155" font-weight="400" text-anchor="start" xml:space="preserve">토큰 발급 후 권한이 바뀌거나 계정이 삭제될 수 있기 때문 → 없으면 401 User not found</text></svg></section><section class="card" id="s3"><h2><span class="n">3</span>③ 의존성 체인 — /me 와 /admin</h2><p class="lead"><code>require_admin</code>은 <code>Depends(get_current_user)</code>를 사용하므로, 인증(누구인지) 다음에 인가(권한)를 검사합니다.</p><svg viewBox="0 0 1100 230" role="img" xmlns="http://www.w3.org/2000/svg"><defs><marker id="ah-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563EB"/></marker><marker id="ah-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7C3AED"/></marker><marker id="ah-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#B42318"/></marker></defs><rect x="10" y="93" width="190" height="60" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="10" y="90" width="190" height="60" rx="10" fill="#fff" stroke="#E2E8F0" stroke-width="1.4"/>
+<text x="105.0" y="115.6" font-size="13" fill="#475569" font-weight="800" text-anchor="middle" xml:space="preserve">Authorization</text>
+<text x="105.0" y="143.1" font-size="11" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">Bearer eyJ…</text>
+<path d="M202,120 L236,120" fill="none" stroke="#2563EB" stroke-width="1.7" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="240" y="93" width="190" height="60" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="240" y="90" width="190" height="60" rx="10" fill="#fff" stroke="#DDD6FE" stroke-width="1.4"/>
+<text x="335.0" y="115.6" font-size="13" fill="#7C3AED" font-weight="800" text-anchor="middle" xml:space="preserve">oauth2_scheme</text>
+<text x="335.0" y="143.1" font-size="11" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">토큰 문자열</text>
+<path d="M432,120 L466,120" fill="none" stroke="#2563EB" stroke-width="1.7" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="470" y="93" width="200" height="60" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="470" y="90" width="200" height="60" rx="10" fill="#fff" stroke="#BFDBFE" stroke-width="1.4"/>
+<text x="570.0" y="115.6" font-size="13" fill="#2563EB" font-weight="800" text-anchor="middle" xml:space="preserve">get_current_user</text>
+<text x="570.0" y="143.1" font-size="11" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">user dict</text>
+<path d="M672,120 L706,120 L706,56 L750,56" fill="none" stroke="#2563EB" stroke-width="1.7" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="754" y="29" width="160" height="60" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="754" y="26" width="160" height="60" rx="10" fill="#2563EB" stroke="#2563EB" stroke-width="1.4"/>
+<text x="834.0" y="51.6" font-size="13" fill="#fff" font-weight="800" text-anchor="middle" xml:space="preserve">read_me</text>
+<text x="834.0" y="79.1" font-size="11" fill="#E0E7FF" font-weight="400" text-anchor="middle" xml:space="preserve">GET /me</text>
+<path d="M672,120 L706,120 L706,176 L750,176" fill="none" stroke="#7C3AED" stroke-width="1.7" marker-end="url(#ah-purple)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="754" y="149" width="160" height="60" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="754" y="146" width="160" height="60" rx="10" fill="#fff" stroke="#DDD6FE" stroke-width="1.4"/>
+<text x="834.0" y="171.6" font-size="13" fill="#7C3AED" font-weight="800" text-anchor="middle" xml:space="preserve">require_admin</text>
+<text x="834.0" y="199.1" font-size="11" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">role 확인</text>
+<path d="M916,176 L946,176" fill="none" stroke="#7C3AED" stroke-width="1.7" marker-end="url(#ah-purple)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="950" y="149" width="140" height="60" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="950" y="146" width="140" height="60" rx="10" fill="#7C3AED" stroke="#7C3AED" stroke-width="1.4"/>
+<text x="1020.0" y="171.6" font-size="13" fill="#fff" font-weight="800" text-anchor="middle" xml:space="preserve">admin_only</text>
+<text x="1020.0" y="199.1" font-size="11" fill="#E0E7FF" font-weight="400" text-anchor="middle" xml:space="preserve">GET /admin</text>
+<text x="10" y="30.0" font-size="12.5" fill="#334155" font-weight="400" text-anchor="start" xml:space="preserve">의존성이 의존성을 사용 — /admin은 get_current_user를 거친 뒤 require_admin까지 통과해야 실행</text></svg></section><section class="card" id="s4"><h2><span class="n">4</span>④ 상태 코드가 결정되는 순서</h2><p class="lead">위에서부터 차례로 검사합니다. 실습의 테스트 11개가 각 분기를 하나씩 확인합니다.</p><svg viewBox="0 0 1100 420" role="img" xmlns="http://www.w3.org/2000/svg"><defs><marker id="ah-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563EB"/></marker><marker id="ah-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7C3AED"/></marker><marker id="ah-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#B42318"/></marker></defs><rect x="20" y="17" width="330" height="56" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="20" y="14" width="330" height="56" rx="10" fill="#fff" stroke="#DDD6FE" stroke-width="1.4"/>
+<text x="185.0" y="45.6" font-size="13" fill="#7C3AED" font-weight="800" text-anchor="middle" xml:space="preserve">Authorization 헤더 있나?</text>
+<path d="M352,42 L440,42" fill="none" stroke="#B42318" stroke-width="1.7" marker-end="url(#ah-red)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="373.75" y="20.5" width="44.5" height="17.5" rx="4" fill="#fff" stroke="none" stroke-width="1.2"/>
+<text x="396" y="33.0" font-size="11.5" fill="#B42318" font-weight="700" text-anchor="middle" xml:space="preserve">아니오</text>
+<rect x="444" y="17" width="300" height="56" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="444" y="14" width="300" height="56" rx="10" fill="#B42318" stroke="#B42318" stroke-width="1.4"/>
+<text x="594.0" y="37.6" font-size="13" fill="#fff" font-weight="800" text-anchor="middle" xml:space="preserve">401 Not authenticated</text>
+<text x="594.0" y="65.1" font-size="11" fill="#E0E7FF" font-weight="400" text-anchor="middle" xml:space="preserve">oauth2_scheme이 응답</text>
+<path d="M185,72 L185,88" fill="none" stroke="#2563EB" stroke-width="1.7" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="20" y="93" width="330" height="56" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="20" y="90" width="330" height="56" rx="10" fill="#fff" stroke="#DDD6FE" stroke-width="1.4"/>
+<text x="185.0" y="121.6" font-size="13" fill="#7C3AED" font-weight="800" text-anchor="middle" xml:space="preserve">서명 · 형식이 올바른가?</text>
+<path d="M352,118 L440,118" fill="none" stroke="#B42318" stroke-width="1.7" marker-end="url(#ah-red)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="373.75" y="96.5" width="44.5" height="17.5" rx="4" fill="#fff" stroke="none" stroke-width="1.2"/>
+<text x="396" y="109.0" font-size="11.5" fill="#B42318" font-weight="700" text-anchor="middle" xml:space="preserve">아니오</text>
+<rect x="444" y="93" width="300" height="56" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="444" y="90" width="300" height="56" rx="10" fill="#B42318" stroke="#B42318" stroke-width="1.4"/>
+<text x="594.0" y="113.6" font-size="13" fill="#fff" font-weight="800" text-anchor="middle" xml:space="preserve">401 Invalid token</text>
+<text x="594.0" y="141.1" font-size="11" fill="#E0E7FF" font-weight="400" text-anchor="middle" xml:space="preserve">InvalidTokenError</text>
+<path d="M185,148 L185,164" fill="none" stroke="#2563EB" stroke-width="1.7" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="20" y="169" width="330" height="56" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="20" y="166" width="330" height="56" rx="10" fill="#fff" stroke="#DDD6FE" stroke-width="1.4"/>
+<text x="185.0" y="197.6" font-size="13" fill="#7C3AED" font-weight="800" text-anchor="middle" xml:space="preserve">만료되지 않았나?</text>
+<path d="M352,194 L440,194" fill="none" stroke="#B42318" stroke-width="1.7" marker-end="url(#ah-red)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="373.75" y="172.5" width="44.5" height="17.5" rx="4" fill="#fff" stroke="none" stroke-width="1.2"/>
+<text x="396" y="185.0" font-size="11.5" fill="#B42318" font-weight="700" text-anchor="middle" xml:space="preserve">아니오</text>
+<rect x="444" y="169" width="300" height="56" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="444" y="166" width="300" height="56" rx="10" fill="#B42318" stroke="#B42318" stroke-width="1.4"/>
+<text x="594.0" y="189.6" font-size="13" fill="#fff" font-weight="800" text-anchor="middle" xml:space="preserve">401 Token has expired</text>
+<text x="594.0" y="217.1" font-size="11" fill="#E0E7FF" font-weight="400" text-anchor="middle" xml:space="preserve">ExpiredSignatureError</text>
+<path d="M185,224 L185,240" fill="none" stroke="#2563EB" stroke-width="1.7" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="20" y="245" width="330" height="56" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="20" y="242" width="330" height="56" rx="10" fill="#fff" stroke="#DDD6FE" stroke-width="1.4"/>
+<text x="185.0" y="273.6" font-size="13" fill="#7C3AED" font-weight="800" text-anchor="middle" xml:space="preserve">sub 사용자가 DB에 있나?</text>
+<path d="M352,270 L440,270" fill="none" stroke="#B42318" stroke-width="1.7" marker-end="url(#ah-red)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="373.75" y="248.5" width="44.5" height="17.5" rx="4" fill="#fff" stroke="none" stroke-width="1.2"/>
+<text x="396" y="261.0" font-size="11.5" fill="#B42318" font-weight="700" text-anchor="middle" xml:space="preserve">아니오</text>
+<rect x="444" y="245" width="300" height="56" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="444" y="242" width="300" height="56" rx="10" fill="#B42318" stroke="#B42318" stroke-width="1.4"/>
+<text x="594.0" y="265.6" font-size="13" fill="#fff" font-weight="800" text-anchor="middle" xml:space="preserve">401 User not found</text>
+<text x="594.0" y="293.1" font-size="11" fill="#E0E7FF" font-weight="400" text-anchor="middle" xml:space="preserve">삭제된 계정 등</text>
+<path d="M185,300 L185,316" fill="none" stroke="#2563EB" stroke-width="1.7" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="20" y="321" width="330" height="56" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="20" y="318" width="330" height="56" rx="10" fill="#fff" stroke="#BFDBFE" stroke-width="1.4"/>
+<text x="185.0" y="349.6" font-size="13" fill="#2563EB" font-weight="800" text-anchor="middle" xml:space="preserve">/admin이면 role == admin?</text>
+<path d="M352,346 L440,346" fill="none" stroke="#B42318" stroke-width="1.7" marker-end="url(#ah-red)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="373.75" y="324.5" width="44.5" height="17.5" rx="4" fill="#fff" stroke="none" stroke-width="1.2"/>
+<text x="396" y="337.0" font-size="11.5" fill="#B42318" font-weight="700" text-anchor="middle" xml:space="preserve">아니오</text>
+<rect x="444" y="321" width="300" height="56" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="444" y="318" width="300" height="56" rx="10" fill="#B42318" stroke="#B42318" stroke-width="1.4"/>
+<text x="594.0" y="341.6" font-size="13" fill="#fff" font-weight="800" text-anchor="middle" xml:space="preserve">403 Admin only</text>
+<text x="594.0" y="369.1" font-size="11" fill="#E0E7FF" font-weight="400" text-anchor="middle" xml:space="preserve">누구인지는 알지만 권한 없음</text>
+<path d="M185,376 L185,400 L760,400" fill="none" stroke="#2563EB" stroke-width="1.7" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="438.55" y="380.5" width="62.9" height="17.5" rx="4" fill="#fff" stroke="none" stroke-width="1.2"/>
+<text x="470" y="393.0" font-size="11.5" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">모두 통과</text>
+<rect x="764" y="379" width="320" height="40" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="764" y="376" width="320" height="40" rx="10" fill="#2563EB" stroke="#2563EB" stroke-width="1.4"/>
+<text x="924.0" y="399.6" font-size="13" fill="#fff" font-weight="800" text-anchor="middle" xml:space="preserve">200 OK — 엔드포인트 실행</text>
+<rect x="770" y="14" width="314" height="330" rx="12" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.2"/>
+<text x="788" y="44.0" font-size="15" fill="#0F172A" font-weight="800" text-anchor="start" xml:space="preserve">401 vs 403</text>
+<text x="788" y="76.0" font-size="13" fill="#334155" font-weight="400" text-anchor="start" xml:space="preserve">401 Unauthorized</text>
+<text x="788" y="102.0" font-size="13" fill="#334155" font-weight="400" text-anchor="start" xml:space="preserve">  누구인지 모름</text>
+<text x="788" y="128.0" font-size="13" fill="#334155" font-weight="400" text-anchor="start" xml:space="preserve">  → 다시 로그인</text>
+<text x="788" y="154.0" font-size="13" fill="#334155" font-weight="400" text-anchor="start" xml:space="preserve"></text>
+<text x="788" y="180.0" font-size="13" fill="#334155" font-weight="400" text-anchor="start" xml:space="preserve">403 Forbidden</text>
+<text x="788" y="206.0" font-size="13" fill="#334155" font-weight="400" text-anchor="start" xml:space="preserve">  누구인지 알지만</text>
+<text x="788" y="232.0" font-size="13" fill="#334155" font-weight="400" text-anchor="start" xml:space="preserve">  권한이 없음</text>
+<text x="788" y="258.0" font-size="13" fill="#334155" font-weight="400" text-anchor="start" xml:space="preserve">  → 로그인해도 소용없음</text></svg></section>
+<section class="card" id="todo"><h2><span class="n">✓</span>main.py TODO와 그림 연결</h2><p class="lead">그림의 각 부분이 학생용 main.py의 어느 TODO인지 표시했습니다.</p><div class="todo"><div><b>TODO 1</b> create_access_token → 그림 1</div><div><b>TODO 2</b> get_current_user → 그림 2·4</div><div><b>TODO 3</b> require_admin → 그림 3·4 (403)</div><div><b>TODO 4</b> POST /token → 그림 1</div><div><b>TODO 5</b> GET /me → 그림 2 (해시 제외)</div><div><b>TODO 6</b> GET /admin → 그림 3</div></div></section>
+<div class="pager"><a href="03_jwt_basics.html">← 03 JWT 구조와 검증</a><a href="index.html">목차</a><a href="05_refresh_token.html">05 Refresh Token →</a></div>
+<footer>step_auth/04_jwt_api</footer>
+</div></body></html>

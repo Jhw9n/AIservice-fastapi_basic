@@ -1,0 +1,842 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>05 Refresh Token — 개념과 실무</title><style>
+:root{--blue:#2563EB;--blue-l:#EFF6FF;--blue-b:#BFDBFE;--pur:#7C3AED;--pur-l:#F5F3FF;--pur-b:#DDD6FE;--ink:#0F172A;--muted:#64748B;--line:#E2E8F0;--panel:#F8FAFC;--red:#B42318}
+*{box-sizing:border-box}
+html,body{margin:0;background:#fff;color:var(--ink)}
+body{font-family:'D2Coding','JetBrains Mono','Cascadia Code',Consolas,'Malgun Gothic','Apple SD Gothic Neo',monospace;line-height:1.6}
+.bar{height:5px;background:linear-gradient(90deg,var(--blue),var(--pur))}
+.wrap{max-width:1180px;margin:0 auto;padding:28px 24px 48px}
+header .top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.badge{background:var(--pur);color:#fff;border-radius:999px;padding:3px 12px;font-size:13px;font-weight:700}
+h1{font-size:26px;margin:0;letter-spacing:-.3px}
+.sub{color:var(--muted);margin:8px 0 14px;font-size:14px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+.chip{border:1px solid var(--blue-b);background:var(--blue-l);color:var(--blue);border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700}
+.chip.p{border-color:var(--pur-b);background:var(--pur-l);color:var(--pur)}
+nav.toc{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0 6px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+nav.toc a{color:var(--ink);text-decoration:none;font-size:13px;padding:4px 10px;border-radius:8px;background:#fff;border:1px solid var(--line)}
+nav.toc a:hover{border-color:var(--blue);color:var(--blue)}
+section.card{border:1px solid var(--line);border-radius:14px;padding:18px 18px 12px;margin:20px 0;box-shadow:0 4px 14px rgba(15,23,42,.04)}
+section.card h2{font-size:18px;margin:0 0 4px;display:flex;align-items:center;gap:8px}
+section.card h2 .n{background:var(--blue);color:#fff;border-radius:8px;padding:0 8px;font-size:14px}
+.lead{color:#334155;margin:4px 0 12px;font-size:14px}
+svg{width:100%;height:auto;display:block;font-family:inherit}
+ul.notes{margin:10px 0 4px;padding-left:20px;font-size:13.5px;color:#334155}
+ul.notes li{margin:3px 0}
+code{background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:0 5px;font-size:.92em}
+.todo{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px;margin-top:6px}
+.todo div{border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px;background:#fff}
+.todo b{color:var(--pur)}
+footer{margin-top:28px;color:var(--muted);font-size:12px;border-top:1px solid var(--line);padding-top:12px}
+.pager{display:flex;justify-content:space-between;margin-top:14px;font-size:13px}
+.pager a{color:var(--blue);text-decoration:none;font-weight:700}
+table.cmp{width:100%;border-collapse:collapse;font-size:13.5px}
+table.cmp th,table.cmp td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+table.cmp th{background:var(--panel)}</style></head>
+<body><div class="bar"></div><div class="wrap">
+<header><div class="top"><span class="badge">인증과 세션 · 05</span><h1>Refresh Token — 개념과 실무</h1></div>
+<p class="sub">refresh_token_개념.md 1~10장을 그림으로 — 짧은 access로 API를 호출하고, 긴 refresh로 다시 로그인 없이 재발급, 회전과 재사용 감지로 탈취에 대비</p><div class="chips"><span class="chip">07_refresh_token/main.py</span><span class="chip p">pytest 14개</span><span class="chip">access 15분 · refresh 7일</span><span class="chip p">rotation · reuse detection</span></div></header>
+<nav class="toc"><a href="#s1">1. 왜 두 개?</a><a href="#an">2. 비유</a><a href="#s3">3. 전체 흐름</a><a href="#s4">4. 시간 흐름</a><a href="#s2">5. 토큰 구조</a><a href="#s8">6. type 검사</a><a href="#s5">7. /refresh 검사 순서</a><a href="#s6">8. 회전 + 재사용 감지</a><a href="#s7">9. 로그아웃과 한계</a><a href="#resp">10. 응답 지도</a><a href="#s9">11. 보관 위치</a><a href="#check">12. 실무 체크리스트</a><a href="#pm">13. Postman 순서</a></nav>
+<section class="card" id="s1"><h2><span class="n">1</span>왜 토큰이 두 개일까?<span class="chip p" style="margin-left:auto;font-weight:700">개념.md 1장</span></h2><p class="lead">토큰 하나로 <b>안전</b>(짧게)과 <b>편리</b>(길게)를 동시에 얻을 수 없어서, 역할을 둘로 나눕니다.</p><svg viewBox="0 0 1100 330" role="img" xmlns="http://www.w3.org/2000/svg"><defs><marker id="ah-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563EB"/></marker><marker id="ah-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7C3AED"/></marker><marker id="ah-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#B42318"/></marker><marker id="ah-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#067647"/></marker></defs><text x="10" y="24" font-size="13.5" fill="#0F172A" font-weight="700" text-anchor="start" xml:space="preserve">access token 하나만 쓰면 — 만료 시간을 어떻게 정해도 문제가 남습니다</text>
+<rect x="10" y="50" width="1080" height="74" rx="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.2"/>
+<text x="26" y="92" font-size="13" fill="#2563EB" font-weight="800" text-anchor="start" xml:space="preserve">access만 15분</text>
+<line x1="250" y1="87" x2="690" y2="87" stroke="#CBD5E1" stroke-width="1.2"/>
+<rect x="250" y="76" width="50" height="22" rx="5" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.3"/>
+<text x="275" y="91" font-size="10.5" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">15분</text>
+<text x="312" y="92" font-size="12" fill="#0F172A" font-weight="400" text-anchor="middle" xml:space="preserve">🔑</text>
+<rect x="324" y="76" width="50" height="22" rx="5" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.3"/>
+<text x="349" y="91" font-size="10.5" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">15분</text>
+<text x="386" y="92" font-size="12" fill="#0F172A" font-weight="400" text-anchor="middle" xml:space="preserve">🔑</text>
+<rect x="398" y="76" width="50" height="22" rx="5" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.3"/>
+<text x="423" y="91" font-size="10.5" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">15분</text>
+<text x="460" y="92" font-size="12" fill="#0F172A" font-weight="400" text-anchor="middle" xml:space="preserve">🔑</text>
+<rect x="472" y="76" width="50" height="22" rx="5" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.3"/>
+<text x="497" y="91" font-size="10.5" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">15분</text>
+<text x="534" y="92" font-size="12" fill="#0F172A" font-weight="400" text-anchor="middle" xml:space="preserve">🔑</text>
+<rect x="546" y="76" width="50" height="22" rx="5" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.3"/>
+<text x="571" y="91" font-size="10.5" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">15분</text>
+<text x="608" y="92" font-size="12" fill="#0F172A" font-weight="400" text-anchor="middle" xml:space="preserve">🔑</text>
+<rect x="620" y="76" width="50" height="22" rx="5" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.3"/>
+<text x="645" y="91" font-size="10.5" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">15분</text>
+<text x="682" y="92" font-size="12" fill="#0F172A" font-weight="400" text-anchor="middle" xml:space="preserve">🔑</text>
+<text x="250" y="116" font-size="10.5" fill="#64748B" font-weight="400" text-anchor="start" xml:space="preserve">🔑 = 비밀번호 다시 입력</text>
+<text x="714" y="92" font-size="11.5" fill="#B42318" font-weight="700" text-anchor="start" xml:space="preserve">안전하지만 15분마다 다시 로그인 → 불편</text>
+<rect x="10" y="138" width="1080" height="74" rx="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.2"/>
+<text x="26" y="180" font-size="13" fill="#2563EB" font-weight="800" text-anchor="start" xml:space="preserve">access만 7일</text>
+<line x1="250" y1="175" x2="690" y2="175" stroke="#CBD5E1" stroke-width="1.2"/>
+<rect x="250" y="164" width="440" height="22" rx="5" fill="#FEF3F2" stroke="#FECDCA" stroke-width="1.3"/>
+<text x="470.0" y="179" font-size="10.5" fill="#B42318" font-weight="700" text-anchor="middle" xml:space="preserve">access 7일 — 매 요청마다 노출 · 서버가 취소 못 함</text>
+<text x="714" y="180" font-size="11.5" fill="#B42318" font-weight="700" text-anchor="start" xml:space="preserve">편하지만 탈취되면 7일간 막을 수 없음 → 위험</text>
+<rect x="10" y="226" width="1080" height="74" rx="10" fill="#F5F3FF" stroke="#DDD6FE" stroke-width="1.2"/>
+<text x="26" y="268" font-size="13" fill="#7C3AED" font-weight="800" text-anchor="start" xml:space="preserve">access 15분 + refresh 7일</text>
+<line x1="250" y1="263" x2="690" y2="263" stroke="#CBD5E1" stroke-width="1.2"/>
+<rect x="250" y="240" width="440" height="18" rx="5" fill="#F5F3FF" stroke="#7C3AED" stroke-width="1.2"/>
+<text x="470.0" y="253" font-size="10.5" fill="#7C3AED" font-weight="700" text-anchor="middle" xml:space="preserve">refresh 7일 (서버 저장 · 폐기 가능)</text>
+<rect x="250" y="266" width="50" height="20" rx="5" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.3"/>
+<text x="275" y="280" font-size="10.5" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">15분</text>
+<text x="312" y="281" font-size="13" fill="#7C3AED" font-weight="800" text-anchor="middle" xml:space="preserve">↻</text>
+<rect x="324" y="266" width="50" height="20" rx="5" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.3"/>
+<text x="349" y="280" font-size="10.5" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">15분</text>
+<text x="386" y="281" font-size="13" fill="#7C3AED" font-weight="800" text-anchor="middle" xml:space="preserve">↻</text>
+<rect x="398" y="266" width="50" height="20" rx="5" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.3"/>
+<text x="423" y="280" font-size="10.5" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">15분</text>
+<text x="460" y="281" font-size="13" fill="#7C3AED" font-weight="800" text-anchor="middle" xml:space="preserve">↻</text>
+<rect x="472" y="266" width="50" height="20" rx="5" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.3"/>
+<text x="497" y="280" font-size="10.5" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">15분</text>
+<text x="534" y="281" font-size="13" fill="#7C3AED" font-weight="800" text-anchor="middle" xml:space="preserve">↻</text>
+<rect x="546" y="266" width="50" height="20" rx="5" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.3"/>
+<text x="571" y="280" font-size="10.5" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">15분</text>
+<text x="608" y="281" font-size="13" fill="#7C3AED" font-weight="800" text-anchor="middle" xml:space="preserve">↻</text>
+<rect x="620" y="266" width="50" height="20" rx="5" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.3"/>
+<text x="645" y="280" font-size="10.5" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">15분</text>
+<text x="714" y="268" font-size="11.5" fill="#067647" font-weight="700" text-anchor="start" xml:space="preserve">API는 짧게, 로그인 유지는 서버가 통제 → 안전 + 편리</text>
+<text x="250" y="318" font-size="11" fill="#64748B" font-weight="400" text-anchor="start" xml:space="preserve">↻ = POST /refresh 로 새 access 발급 (사용자는 아무것도 하지 않음)</text></svg></section><section class="card" id="an"><h2><span class="n">2</span>비유 — 출입증과 사원증<span class="chip p" style="margin-left:auto;font-weight:700">개념.md 1장</span></h2><p class="lead">출입증(access)은 문마다 보여 주니 자주 노출되고, 사원증(refresh)은 창구에서만 꺼냅니다. 회사가 <b>사원증 명단만</b> 관리하므로 분실 신고하면 바로 정지할 수 있습니다.</p><svg viewBox="0 0 1100 270" role="img" xmlns="http://www.w3.org/2000/svg"><defs><marker id="ah-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563EB"/></marker><marker id="ah-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7C3AED"/></marker><marker id="ah-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#B42318"/></marker><marker id="ah-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#067647"/></marker></defs><rect x="10" y="23" width="300" height="104" rx="12" fill="#1E293B" opacity="0.05"/>
+<rect x="10" y="20" width="300" height="104" rx="12" fill="#fff" stroke="#BFDBFE" stroke-width="1.4"/>
+<rect x="10" y="20" width="8" height="104" rx="4" fill="#2563EB" stroke="#2563EB" stroke-width="0"/>
+<text x="34" y="50" font-size="15" fill="#2563EB" font-weight="800" text-anchor="start" xml:space="preserve">🎫 1일 출입증</text>
+<text x="34" y="76" font-size="13" fill="#0F172A" font-weight="700" text-anchor="start" xml:space="preserve">= access token</text>
+<text x="34" y="102" font-size="11.5" fill="#64748B" font-weight="400" text-anchor="start" xml:space="preserve">하루(15분) 지나면 못 씀</text>
+<rect x="10" y="149" width="300" height="104" rx="12" fill="#1E293B" opacity="0.05"/>
+<rect x="10" y="146" width="300" height="104" rx="12" fill="#fff" stroke="#DDD6FE" stroke-width="1.4"/>
+<rect x="10" y="146" width="8" height="104" rx="4" fill="#7C3AED" stroke="#7C3AED" stroke-width="0"/>
+<text x="34" y="176" font-size="15" fill="#7C3AED" font-weight="800" text-anchor="start" xml:space="preserve">🪪 사원증</text>
+<text x="34" y="202" font-size="13" fill="#0F172A" font-weight="700" text-anchor="start" xml:space="preserve">= refresh token</text>
+<text x="34" y="228" font-size="11.5" fill="#64748B" font-weight="400" text-anchor="start" xml:space="preserve">출입증을 새로 받을 때만 꺼냄</text>
+<rect x="440" y="20" width="290" height="104" rx="12" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.4"/>
+<text x="585" y="52" font-size="14" fill="#2563EB" font-weight="800" text-anchor="middle" xml:space="preserve">🚪 출입문</text>
+<text x="585" y="78" font-size="12" fill="#0F172A" font-weight="400" text-anchor="middle" xml:space="preserve">= API (GET /me, /memos …)</text>
+<text x="585" y="102" font-size="11" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">서명·만료만 확인하고 통과</text>
+<rect x="440" y="146" width="290" height="104" rx="12" fill="#F5F3FF" stroke="#DDD6FE" stroke-width="1.4"/>
+<text x="585" y="178" font-size="14" fill="#7C3AED" font-weight="800" text-anchor="middle" xml:space="preserve">🏢 재발급 창구</text>
+<text x="585" y="204" font-size="12" fill="#0F172A" font-weight="400" text-anchor="middle" xml:space="preserve">= POST /refresh</text>
+<text x="585" y="228" font-size="11" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">명단 확인 → 새 출입증 + 새 사원증</text>
+<rect x="850" y="63" width="240" height="150" rx="12" fill="#1E293B" opacity="0.05"/>
+<rect x="850" y="60" width="240" height="150" rx="12" fill="#fff" stroke="#7C3AED" stroke-width="1.6"/>
+<text x="970" y="92" font-size="14" fill="#7C3AED" font-weight="800" text-anchor="middle" xml:space="preserve">📋 인사팀 명단</text>
+<text x="970" y="116" font-size="12" fill="#0F172A" font-weight="700" text-anchor="middle" xml:space="preserve">= REFRESH_STORE</text>
+<line x1="870" y1="130" x2="1070" y2="130" stroke="#DDD6FE" stroke-width="1"/>
+<text x="970" y="156" font-size="11.5" fill="#B42318" font-weight="700" text-anchor="middle" xml:space="preserve">분실 신고 → 즉시 정지</text>
+<text x="970" y="178" font-size="11.5" fill="#0F172A" font-weight="400" text-anchor="middle" xml:space="preserve">= 로그아웃 · 폐기</text>
+<text x="970" y="198" font-size="11" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">출입증 명단은 없음</text>
+<path d="M316,72 L432,72" fill="none" stroke="#2563EB" stroke-width="1.7" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="332.4" y="49.5" width="83.3" height="17.5" rx="4" fill="#fff"/>
+<text x="374" y="62" font-size="11.5" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">매일 보여 줌</text>
+<text x="374" y="96" font-size="11" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">자주 노출</text>
+<path d="M316,198 L432,198" fill="none" stroke="#7C3AED" stroke-width="1.7" marker-end="url(#ah-purple)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="350.8" y="175.5" width="46.5" height="17.5" rx="4" fill="#fff"/>
+<text x="374" y="188" font-size="11.5" fill="#7C3AED" font-weight="700" text-anchor="middle" xml:space="preserve">가끔만</text>
+<text x="374" y="222" font-size="11" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">덜 노출</text>
+<path d="M736,198 L790,198 L790,160 L842,160" fill="none" stroke="#7C3AED" stroke-width="1.7" marker-end="url(#ah-purple)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="798.5" y="137.5" width="35.0" height="17.5" rx="4" fill="#fff"/>
+<text x="816" y="150" font-size="11.5" fill="#7C3AED" font-weight="700" text-anchor="middle" xml:space="preserve">조회</text></svg></section><section class="card" id="s3"><h2><span class="n">3</span>전체 흐름 — 로그인부터 재발급까지<span class="chip p" style="margin-left:auto;font-weight:700">개념.md 2장</span></h2><p class="lead">access가 만료되면 사용자는 아무것도 하지 않고, 클라이언트가 refresh token으로 새 토큰 쌍을 받아 요청을 다시 보냅니다.</p><svg viewBox="0 0 1100 640" role="img" xmlns="http://www.w3.org/2000/svg"><defs><marker id="ah-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563EB"/></marker><marker id="ah-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7C3AED"/></marker><marker id="ah-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#B42318"/></marker><marker id="ah-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#067647"/></marker></defs><line x1="105" y1="62" x2="105" y2="625" stroke="#E2E8F0" stroke-width="1.5" stroke-dasharray="4 5"/>
+<rect x="10" y="10" width="190" height="52" rx="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.3"/>
+<text x="105" y="32" font-size="13" fill="#475569" font-weight="800" text-anchor="middle" xml:space="preserve">클라이언트</text>
+<text x="105" y="50" font-size="10.5" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">Postman / 앱</text>
+<line x1="330" y1="62" x2="330" y2="625" stroke="#E2E8F0" stroke-width="1.5" stroke-dasharray="4 5"/>
+<rect x="235" y="10" width="190" height="52" rx="10" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.3"/>
+<text x="330" y="32" font-size="13" fill="#2563EB" font-weight="800" text-anchor="middle" xml:space="preserve">POST /token</text>
+<text x="330" y="50" font-size="10.5" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">login()</text>
+<line x1="555" y1="62" x2="555" y2="625" stroke="#E2E8F0" stroke-width="1.5" stroke-dasharray="4 5"/>
+<rect x="460" y="10" width="190" height="52" rx="10" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.3"/>
+<text x="555" y="32" font-size="13" fill="#2563EB" font-weight="800" text-anchor="middle" xml:space="preserve">GET /me</text>
+<text x="555" y="50" font-size="10.5" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">get_current_user</text>
+<line x1="780" y1="62" x2="780" y2="625" stroke="#E2E8F0" stroke-width="1.5" stroke-dasharray="4 5"/>
+<rect x="685" y="10" width="190" height="52" rx="10" fill="#F5F3FF" stroke="#DDD6FE" stroke-width="1.3"/>
+<text x="780" y="32" font-size="13" fill="#7C3AED" font-weight="800" text-anchor="middle" xml:space="preserve">POST /refresh</text>
+<text x="780" y="50" font-size="10.5" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">refresh()</text>
+<line x1="995" y1="62" x2="995" y2="625" stroke="#E2E8F0" stroke-width="1.5" stroke-dasharray="4 5"/>
+<rect x="900" y="10" width="190" height="52" rx="10" fill="#F5F3FF" stroke="#DDD6FE" stroke-width="1.3"/>
+<text x="995" y="32" font-size="13" fill="#7C3AED" font-weight="800" text-anchor="middle" xml:space="preserve">REFRESH_STORE</text>
+<text x="995" y="50" font-size="10.5" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">jti → 기록</text>
+<circle cx="18" cy="96" r="10" fill="#2563EB"/>
+<text x="18" y="99.96" font-size="11" fill="#fff" font-weight="800" text-anchor="middle" xml:space="preserve">1</text>
+<path d="M111,100 L322,100" fill="none" stroke="#2563EB" stroke-width="1.7" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="134.6" y="80.5" width="163.8" height="17.5" rx="4" fill="#fff"/>
+<text x="216.5" y="93" font-size="11.5" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">form: alice / password</text>
+<path d="M336,128 L987,128" fill="none" stroke="#7C3AED" stroke-width="1.7" marker-end="url(#ah-purple)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="552.0" y="108.5" width="219.0" height="17.5" rx="4" fill="#fff"/>
+<text x="661.5" y="121" font-size="11.5" fill="#7C3AED" font-weight="700" text-anchor="middle" xml:space="preserve">jti=R1 저장 (family F 새로 생성)</text>
+<path d="M324,158 L113,158" fill="none" stroke="#2563EB" stroke-width="1.7" stroke-dasharray="6 5" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="152.7" y="138.5" width="131.6" height="17.5" rx="4" fill="#fff"/>
+<text x="218.5" y="151" font-size="11.5" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">A1(15분) + R1(7일)</text>
+<circle cx="18" cy="206" r="10" fill="#2563EB"/>
+<text x="18" y="209.96" font-size="11" fill="#fff" font-weight="800" text-anchor="middle" xml:space="preserve">2</text>
+<path d="M111,210 L547,210" fill="none" stroke="#2563EB" stroke-width="1.7" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="240.2" y="190.5" width="177.6" height="17.5" rx="4" fill="#fff"/>
+<text x="329.0" y="203" font-size="11.5" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">Authorization: Bearer A1</text>
+<path d="M549,238 L113,238" fill="none" stroke="#067647" stroke-width="1.7" stroke-dasharray="6 5" marker-end="url(#ah-green)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="242.2" y="218.5" width="177.6" height="17.5" rx="4" fill="#fff"/>
+<text x="331.0" y="231" font-size="11.5" fill="#067647" font-weight="700" text-anchor="middle" xml:space="preserve">200 {"username":"alice"}</text>
+<rect x="40" y="262" width="1030" height="30" rx="8" fill="#FFFBEB" stroke="#FDE68A" stroke-width="1.1"/>
+<text x="555" y="282" font-size="12.5" fill="#B54708" font-weight="700" text-anchor="middle" xml:space="preserve">⏱ 15분 경과 — A1 만료</text>
+<circle cx="18" cy="318" r="10" fill="#B42318"/>
+<text x="18" y="321.96" font-size="11" fill="#fff" font-weight="800" text-anchor="middle" xml:space="preserve">3</text>
+<path d="M111,322 L547,322" fill="none" stroke="#2563EB" stroke-width="1.7" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="291.9" y="302.5" width="74.1" height="17.5" rx="4" fill="#fff"/>
+<text x="329.0" y="315" font-size="11.5" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">Bearer A1</text>
+<path d="M549,350 L113,350" fill="none" stroke="#B42318" stroke-width="1.7" stroke-dasharray="6 5" marker-end="url(#ah-red)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="252.5" y="330.5" width="156.9" height="17.5" rx="4" fill="#fff"/>
+<text x="331.0" y="343" font-size="11.5" fill="#B42318" font-weight="700" text-anchor="middle" xml:space="preserve">401 Token has expired</text>
+<circle cx="18" cy="388" r="10" fill="#7C3AED"/>
+<text x="18" y="391.96" font-size="11" fill="#fff" font-weight="800" text-anchor="middle" xml:space="preserve">4</text>
+<path d="M111,392 L772,392" fill="none" stroke="#7C3AED" stroke-width="1.7" marker-end="url(#ah-purple)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="176.8" y="372.5" width="306.4" height="17.5" rx="4" fill="#fff"/>
+<text x="330" y="385" font-size="11.5" fill="#7C3AED" font-weight="700" text-anchor="middle" xml:space="preserve">{"refresh_token": R1}  ← 다시 로그인하지 않음</text>
+<path d="M786,420 L987,420" fill="none" stroke="#7C3AED" stroke-width="1.7" marker-end="url(#ah-purple)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="821.9" y="400.5" width="129.3" height="17.5" rx="4" fill="#fff"/>
+<text x="886.5" y="413" font-size="11.5" fill="#7C3AED" font-weight="700" text-anchor="middle" xml:space="preserve">R1 조회 → rotated</text>
+<path d="M786,448 L987,448" fill="none" stroke="#7C3AED" stroke-width="1.7" marker-end="url(#ah-purple)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="829.9" y="428.5" width="113.2" height="17.5" rx="4" fill="#fff"/>
+<text x="886.5" y="441" font-size="11.5" fill="#7C3AED" font-weight="700" text-anchor="middle" xml:space="preserve">R2 저장 (같은 F)</text>
+<path d="M774,478 L113,478" fill="none" stroke="#7C3AED" stroke-width="1.7" stroke-dasharray="6 5" marker-end="url(#ah-purple)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="215.9" y="458.5" width="228.2" height="17.5" rx="4" fill="#fff"/>
+<text x="330" y="471" font-size="11.5" fill="#7C3AED" font-weight="700" text-anchor="middle" xml:space="preserve">200 새 access A2 + 새 refresh R2</text>
+<circle cx="18" cy="524" r="10" fill="#2563EB"/>
+<text x="18" y="527.96" font-size="11" fill="#fff" font-weight="800" text-anchor="middle" xml:space="preserve">5</text>
+<path d="M111,528 L547,528" fill="none" stroke="#2563EB" stroke-width="1.7" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="291.9" y="508.5" width="74.1" height="17.5" rx="4" fill="#fff"/>
+<text x="329.0" y="521" font-size="11.5" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">Bearer A2</text>
+<path d="M549,556 L113,556" fill="none" stroke="#067647" stroke-width="1.7" stroke-dasharray="6 5" marker-end="url(#ah-green)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="284.8" y="536.5" width="92.5" height="17.5" rx="4" fill="#fff"/>
+<text x="331.0" y="549" font-size="11.5" fill="#067647" font-weight="700" text-anchor="middle" xml:space="preserve">200 다시 정상</text>
+<rect x="40" y="582" width="1030" height="30" rx="8" fill="#F5F3FF" stroke="#DDD6FE" stroke-width="1.1"/>
+<text x="555" y="602" font-size="12.5" fill="#7C3AED" font-weight="700" text-anchor="middle" xml:space="preserve">③ → ⑤ 를 반복 — refresh를 7일 안에 한 번이라도 쓰면 로그인이 계속 유지됨</text></svg><ul class="notes"><li>① <code>POST /token</code> → <code>issue_tokens(user)</code> : 두 토큰 발급 + refresh 기록 저장</li><li>④ <code>POST /refresh</code> → 쓴 R1은 <b>rotated</b>로 폐기, <b>같은 family</b>로 R2 발급 (회전)</li><li>실무 클라이언트는 401 <code>Token has expired</code>를 받으면 자동으로 ④를 호출한 뒤 원래 요청을 다시 보냅니다</li></ul></section><section class="card" id="s4"><h2><span class="n">4</span>시간 흐름 — 토큰이 바뀌는 모습<span class="chip p" style="margin-left:auto;font-weight:700">개념.md 2장</span></h2><p class="lead">access는 짧게 계속 교체되고, refresh는 <code>/refresh</code>를 부를 때마다 <b>새 것으로 회전</b>됩니다. 이전 refresh는 곧바로 사용 불가가 됩니다.</p><svg viewBox="0 0 1100 300" role="img" xmlns="http://www.w3.org/2000/svg"><defs><marker id="ah-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563EB"/></marker><marker id="ah-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7C3AED"/></marker><marker id="ah-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#B42318"/></marker><marker id="ah-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#067647"/></marker></defs><line x1="50" y1="250" x2="1080" y2="250" stroke="#CBD5E1" stroke-width="1.4"/>
+<text x="50" y="272" font-size="11.5" fill="#475569" font-weight="700" text-anchor="middle" xml:space="preserve">로그인</text>
+<text x="1072" y="272" font-size="11.5" fill="#64748B" font-weight="400" text-anchor="end" xml:space="preserve">시간 →</text>
+<line x1="70" y1="40" x2="70" y2="250" stroke="#2563EB" stroke-width="1.2" stroke-dasharray="3 4"/>
+<rect x="12" y="16" width="116" height="22" rx="6" fill="#2563EB" stroke="#2563EB" stroke-width="1.3"/>
+<text x="70" y="31" font-size="11" fill="#fff" font-weight="700" text-anchor="middle" xml:space="preserve">POST /token</text>
+<rect x="70" y="62" width="254" height="30" rx="6" fill="#F5F3FF" stroke="#7C3AED" stroke-width="1.2"/>
+<text x="82" y="82" font-size="12" fill="#7C3AED" font-weight="800" text-anchor="start" xml:space="preserve">R1</text>
+<text x="312" y="82" font-size="10.5" fill="#64748B" font-weight="700" text-anchor="end" xml:space="preserve">rotated ✕</text>
+<rect x="70" y="132" width="100" height="30" rx="6" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.2"/>
+<text x="120" y="152" font-size="11.5" fill="#2563EB" font-weight="800" text-anchor="middle" xml:space="preserve">A1 15분</text>
+<rect x="174" y="132" width="150" height="30" rx="6" fill="#fff" stroke="#CBD5E1" stroke-width="1.2" stroke-dasharray="4 4"/>
+<text x="249.0" y="152" font-size="10.5" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">만료 (401) · 앱 사용 안 함</text>
+<line x1="330" y1="40" x2="330" y2="250" stroke="#7C3AED" stroke-width="1.2" stroke-dasharray="3 4"/>
+<rect x="272" y="16" width="116" height="22" rx="6" fill="#7C3AED" stroke="#7C3AED" stroke-width="1.3"/>
+<text x="330" y="31" font-size="11" fill="#fff" font-weight="700" text-anchor="middle" xml:space="preserve">POST /refresh</text>
+<rect x="330" y="62" width="254" height="30" rx="6" fill="#F5F3FF" stroke="#7C3AED" stroke-width="1.2"/>
+<text x="342" y="82" font-size="12" fill="#7C3AED" font-weight="800" text-anchor="start" xml:space="preserve">R2</text>
+<text x="572" y="82" font-size="10.5" fill="#64748B" font-weight="700" text-anchor="end" xml:space="preserve">rotated ✕</text>
+<rect x="330" y="132" width="100" height="30" rx="6" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.2"/>
+<text x="380" y="152" font-size="11.5" fill="#2563EB" font-weight="800" text-anchor="middle" xml:space="preserve">A2 15분</text>
+<rect x="434" y="132" width="150" height="30" rx="6" fill="#fff" stroke="#CBD5E1" stroke-width="1.2" stroke-dasharray="4 4"/>
+<text x="509.0" y="152" font-size="10.5" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">만료 (401) · 앱 사용 안 함</text>
+<line x1="590" y1="40" x2="590" y2="250" stroke="#7C3AED" stroke-width="1.2" stroke-dasharray="3 4"/>
+<rect x="532" y="16" width="116" height="22" rx="6" fill="#7C3AED" stroke="#7C3AED" stroke-width="1.3"/>
+<text x="590" y="31" font-size="11" fill="#fff" font-weight="700" text-anchor="middle" xml:space="preserve">POST /refresh</text>
+<rect x="590" y="62" width="254" height="30" rx="6" fill="#F5F3FF" stroke="#7C3AED" stroke-width="1.2"/>
+<text x="602" y="82" font-size="12" fill="#7C3AED" font-weight="800" text-anchor="start" xml:space="preserve">R3</text>
+<text x="832" y="82" font-size="10.5" fill="#64748B" font-weight="700" text-anchor="end" xml:space="preserve">rotated ✕</text>
+<rect x="590" y="132" width="100" height="30" rx="6" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.2"/>
+<text x="640" y="152" font-size="11.5" fill="#2563EB" font-weight="800" text-anchor="middle" xml:space="preserve">A3 15분</text>
+<rect x="694" y="132" width="150" height="30" rx="6" fill="#fff" stroke="#CBD5E1" stroke-width="1.2" stroke-dasharray="4 4"/>
+<text x="769.0" y="152" font-size="10.5" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">만료 (401) · 앱 사용 안 함</text>
+<line x1="850" y1="40" x2="850" y2="250" stroke="#7C3AED" stroke-width="1.2" stroke-dasharray="3 4"/>
+<rect x="792" y="16" width="116" height="22" rx="6" fill="#7C3AED" stroke="#7C3AED" stroke-width="1.3"/>
+<text x="850" y="31" font-size="11" fill="#fff" font-weight="700" text-anchor="middle" xml:space="preserve">POST /refresh</text>
+<rect x="850" y="62" width="230" height="30" rx="6" fill="#7C3AED" stroke="#7C3AED" stroke-width="1.2"/>
+<text x="862" y="82" font-size="12" fill="#fff" font-weight="800" text-anchor="start" xml:space="preserve">R4</text>
+<text x="894" y="82" font-size="11" fill="#E0E7FF" font-weight="700" text-anchor="start" xml:space="preserve">발급 시점부터 다시 7일 →</text>
+<rect x="850" y="132" width="100" height="30" rx="6" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.2"/>
+<text x="900" y="152" font-size="11.5" fill="#2563EB" font-weight="800" text-anchor="middle" xml:space="preserve">A4 15분</text>
+<text x="10" y="82" font-size="11.5" fill="#7C3AED" font-weight="800" text-anchor="start" xml:space="preserve">refresh</text>
+<text x="10" y="152" font-size="11.5" fill="#2563EB" font-weight="800" text-anchor="start" xml:space="preserve">access</text>
+<rect x="70" y="186" width="970" height="44" rx="8" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+<text x="86" y="213" font-size="12" text-anchor="start" xml:space="preserve"><tspan fill="#0F172A" font-weight="400">7일 동안 refresh를 한 번도 쓰지 않으면 → </tspan><tspan fill="#B42318" font-weight="700">401 Refresh token has expired</tspan><tspan fill="#0F172A" font-weight="400"> → 다시 로그인 (시간 비율은 과장해서 그림)</tspan></text></svg></section><section class="card" id="s2"><h2><span class="n">5</span>두 토큰의 구조와 역할<span class="chip p" style="margin-left:auto;font-weight:700">개념.md 3장</span></h2><p class="lead">실제 발급된 토큰의 payload입니다. <code>type</code>으로 서로 바꿔 쓰지 못하게 막고, refresh에만 <code>jti</code>·<code>family</code>가 있어 서버가 추적·폐기할 수 있습니다.</p><svg viewBox="0 0 1100 330" role="img" xmlns="http://www.w3.org/2000/svg"><defs><marker id="ah-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563EB"/></marker><marker id="ah-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7C3AED"/></marker><marker id="ah-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#B42318"/></marker><marker id="ah-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#067647"/></marker></defs><rect x="10" y="13" width="530" height="310" rx="12" fill="#1E293B" opacity="0.05"/>
+<rect x="10" y="10" width="530" height="310" rx="12" fill="#fff" stroke="#BFDBFE" stroke-width="1.4"/>
+<rect x="10" y="10" width="530" height="40" rx="12" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.4"/>
+<rect x="11" y="38" width="528" height="12" rx="0" fill="#EFF6FF" stroke="#EFF6FF" stroke-width="0"/>
+<text x="28" y="36" font-size="14.5" fill="#2563EB" font-weight="800" text-anchor="start" xml:space="preserve">Access Token</text>
+<text x="522" y="36" font-size="13" fill="#2563EB" font-weight="800" text-anchor="end" xml:space="preserve">15분</text>
+<rect x="26" y="62" width="498" height="102" rx="8" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+<text x="40" y="82" font-size="12.5" text-anchor="start" xml:space="preserve"><tspan fill="#2563EB" font-weight="700">"sub"</tspan><tspan fill="#0F172A" font-weight="400">: "alice",</tspan></text>
+<text x="40" y="102" font-size="12.5" text-anchor="start" xml:space="preserve"><tspan fill="#2563EB" font-weight="700">"role"</tspan><tspan fill="#0F172A" font-weight="400">: "user",</tspan></text>
+<text x="40" y="122" font-size="12.5" text-anchor="start" xml:space="preserve"><tspan fill="#2563EB" font-weight="700">"type"</tspan><tspan fill="#0F172A" font-weight="400">: "access",</tspan></text>
+<text x="40" y="142" font-size="12.5" text-anchor="start" xml:space="preserve"><tspan fill="#2563EB" font-weight="700">"exp"</tspan><tspan fill="#0F172A" font-weight="400">: 발급 + 15분</tspan></text>
+<rect x="26" y="167" width="92" height="22" rx="6" fill="#EFF6FF" stroke="#EFF6FF" stroke-width="0"/>
+<text x="72" y="182" font-size="11.5" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">용도</text>
+<text x="132" y="182" font-size="12" fill="#0F172A" font-weight="400" text-anchor="start" xml:space="preserve">API 호출 (GET /me …)</text>
+<rect x="26" y="197" width="92" height="22" rx="6" fill="#EFF6FF" stroke="#EFF6FF" stroke-width="0"/>
+<text x="72" y="212" font-size="11.5" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">보내는 곳</text>
+<text x="132" y="212" font-size="12" fill="#0F172A" font-weight="400" text-anchor="start" xml:space="preserve">매 요청 Authorization: Bearer</text>
+<rect x="26" y="227" width="92" height="22" rx="6" fill="#EFF6FF" stroke="#EFF6FF" stroke-width="0"/>
+<text x="72" y="242" font-size="11.5" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">서버 저장</text>
+<text x="132" y="242" font-size="12" fill="#0F172A" font-weight="400" text-anchor="start" xml:space="preserve">❌ 안 함 (서명만 검사)</text>
+<rect x="26" y="257" width="92" height="22" rx="6" fill="#EFF6FF" stroke="#EFF6FF" stroke-width="0"/>
+<text x="72" y="272" font-size="11.5" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">탈취되면</text>
+<text x="132" y="272" font-size="12" fill="#0F172A" font-weight="400" text-anchor="start" xml:space="preserve">최대 15분 피해</text>
+<rect x="560" y="13" width="530" height="310" rx="12" fill="#1E293B" opacity="0.05"/>
+<rect x="560" y="10" width="530" height="310" rx="12" fill="#fff" stroke="#DDD6FE" stroke-width="1.4"/>
+<rect x="560" y="10" width="530" height="40" rx="12" fill="#F5F3FF" stroke="#DDD6FE" stroke-width="1.4"/>
+<rect x="561" y="38" width="528" height="12" rx="0" fill="#F5F3FF" stroke="#F5F3FF" stroke-width="0"/>
+<text x="578" y="36" font-size="14.5" fill="#7C3AED" font-weight="800" text-anchor="start" xml:space="preserve">Refresh Token</text>
+<text x="1072" y="36" font-size="13" fill="#7C3AED" font-weight="800" text-anchor="end" xml:space="preserve">7일</text>
+<rect x="576" y="62" width="498" height="122" rx="8" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+<text x="590" y="82" font-size="12.5" text-anchor="start" xml:space="preserve"><tspan fill="#7C3AED" font-weight="700">"sub"</tspan><tspan fill="#0F172A" font-weight="400">: "alice",</tspan></text>
+<text x="590" y="102" font-size="12.5" text-anchor="start" xml:space="preserve"><tspan fill="#7C3AED" font-weight="700">"type"</tspan><tspan fill="#0F172A" font-weight="400">: "refresh",</tspan></text>
+<text x="590" y="122" font-size="12.5" text-anchor="start" xml:space="preserve"><tspan fill="#7C3AED" font-weight="700">"jti"</tspan><tspan fill="#0F172A" font-weight="400">: "f1fc830e…",  ← 토큰 고유 번호</tspan></text>
+<text x="590" y="142" font-size="12.5" text-anchor="start" xml:space="preserve"><tspan fill="#7C3AED" font-weight="700">"family"</tspan><tspan fill="#0F172A" font-weight="400">: "0d4d75ea…", ← 같은 로그인 묶음</tspan></text>
+<text x="590" y="162" font-size="12.5" text-anchor="start" xml:space="preserve"><tspan fill="#7C3AED" font-weight="700">"exp"</tspan><tspan fill="#0F172A" font-weight="400">: 발급 + 7일</tspan></text>
+<rect x="576" y="187" width="92" height="22" rx="6" fill="#F5F3FF" stroke="#F5F3FF" stroke-width="0"/>
+<text x="622" y="202" font-size="11.5" fill="#7C3AED" font-weight="700" text-anchor="middle" xml:space="preserve">용도</text>
+<text x="682" y="202" font-size="12" fill="#0F172A" font-weight="400" text-anchor="start" xml:space="preserve">새 access 발급 (POST /refresh)</text>
+<rect x="576" y="217" width="92" height="22" rx="6" fill="#F5F3FF" stroke="#F5F3FF" stroke-width="0"/>
+<text x="622" y="232" font-size="11.5" fill="#7C3AED" font-weight="700" text-anchor="middle" xml:space="preserve">보내는 곳</text>
+<text x="682" y="232" font-size="12" fill="#0F172A" font-weight="400" text-anchor="start" xml:space="preserve">/refresh · /logout 에만</text>
+<rect x="576" y="247" width="92" height="22" rx="6" fill="#F5F3FF" stroke="#F5F3FF" stroke-width="0"/>
+<text x="622" y="262" font-size="11.5" fill="#7C3AED" font-weight="700" text-anchor="middle" xml:space="preserve">서버 저장</text>
+<text x="682" y="262" font-size="12" fill="#0F172A" font-weight="400" text-anchor="start" xml:space="preserve">✅ REFRESH_STORE[jti]</text>
+<rect x="576" y="277" width="92" height="22" rx="6" fill="#F5F3FF" stroke="#F5F3FF" stroke-width="0"/>
+<text x="622" y="292" font-size="11.5" fill="#7C3AED" font-weight="700" text-anchor="middle" xml:space="preserve">탈취되면</text>
+<text x="682" y="292" font-size="12" fill="#0F172A" font-weight="400" text-anchor="start" xml:space="preserve">회전 + 재사용 감지로 차단</text></svg><ul class="notes"><li><b>type</b> — access로 재발급하거나 refresh로 API를 호출하면 <code>Invalid token type</code></li><li><b>jti</b> — REFRESH_STORE의 키. 서버가 이 토큰을 기억하고 폐기 표시를 하는 근거</li><li><b>family</b> — 로그인 1번 = family 1개. 회전돼도 같은 family를 이어받음 → 재사용 감지 시 그 로그인(기기)만 끊음</li></ul></section><section class="card" id="s8"><h2><span class="n">6</span>type 클레임 — 토큰을 바꿔 쓰지 못하게<span class="chip p" style="margin-left:auto;font-weight:700">개념.md 3장</span></h2><p class="lead">두 토큰은 같은 SECRET_KEY로 서명되므로 서명만으로는 구분이 안 됩니다. <code>decode_token(token, expected_type)</code>이 <code>type</code>을 확인합니다.</p><svg viewBox="0 0 1100 220" role="img" xmlns="http://www.w3.org/2000/svg"><defs><marker id="ah-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563EB"/></marker><marker id="ah-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7C3AED"/></marker><marker id="ah-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#B42318"/></marker><marker id="ah-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#067647"/></marker></defs><rect x="10" y="10" width="1080" height="200" rx="12" fill="#fff" stroke="#E2E8F0" stroke-width="1.2"/>
+<rect x="220" y="22" width="278" height="36" rx="8" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1"/>
+<text x="359.0" y="45" font-size="13" fill="#2563EB" font-weight="800" text-anchor="middle" xml:space="preserve">GET /me</text>
+<rect x="510" y="22" width="278" height="36" rx="8" fill="#F5F3FF" stroke="#DDD6FE" stroke-width="1"/>
+<text x="649.0" y="45" font-size="13" fill="#7C3AED" font-weight="800" text-anchor="middle" xml:space="preserve">POST /refresh</text>
+<rect x="800" y="22" width="278" height="36" rx="8" fill="#F5F3FF" stroke="#DDD6FE" stroke-width="1"/>
+<text x="939.0" y="45" font-size="13" fill="#7C3AED" font-weight="800" text-anchor="middle" xml:space="preserve">POST /logout</text>
+<text x="30" y="45" font-size="11" fill="#64748B" font-weight="700" text-anchor="start" xml:space="preserve">보낸 토큰 ↓  / 요청 →</text>
+<rect x="22" y="72" width="186" height="52" rx="8" fill="#2563EB" stroke="#2563EB" stroke-width="1.3"/>
+<text x="115" y="104" font-size="13.5" fill="#fff" font-weight="800" text-anchor="middle" xml:space="preserve">access token</text>
+<rect x="220" y="72" width="278" height="52" rx="8" fill="#ECFDF3" stroke="#ABEFC6" stroke-width="1.2"/>
+<text x="242" y="104" font-size="16" fill="#067647" font-weight="800" text-anchor="middle" xml:space="preserve">✓</text>
+<text x="260" y="103" font-size="12.5" fill="#067647" font-weight="700" text-anchor="start" xml:space="preserve">200 내 정보</text>
+<rect x="510" y="72" width="278" height="52" rx="8" fill="#FEF3F2" stroke="#FECDCA" stroke-width="1.2"/>
+<text x="532" y="104" font-size="16" fill="#B42318" font-weight="800" text-anchor="middle" xml:space="preserve">✕</text>
+<text x="550" y="103" font-size="12.5" fill="#B42318" font-weight="700" text-anchor="start" xml:space="preserve">401 Invalid token type</text>
+<rect x="800" y="72" width="278" height="52" rx="8" fill="#FEF3F2" stroke="#FECDCA" stroke-width="1.2"/>
+<text x="822" y="104" font-size="16" fill="#B42318" font-weight="800" text-anchor="middle" xml:space="preserve">✕</text>
+<text x="840" y="103" font-size="12.5" fill="#B42318" font-weight="700" text-anchor="start" xml:space="preserve">401 Invalid token type</text>
+<rect x="22" y="136" width="186" height="52" rx="8" fill="#7C3AED" stroke="#7C3AED" stroke-width="1.3"/>
+<text x="115" y="168" font-size="13.5" fill="#fff" font-weight="800" text-anchor="middle" xml:space="preserve">refresh token</text>
+<rect x="220" y="136" width="278" height="52" rx="8" fill="#FEF3F2" stroke="#FECDCA" stroke-width="1.2"/>
+<text x="242" y="168" font-size="16" fill="#B42318" font-weight="800" text-anchor="middle" xml:space="preserve">✕</text>
+<text x="260" y="167" font-size="12.5" fill="#B42318" font-weight="700" text-anchor="start" xml:space="preserve">401 Invalid token type</text>
+<rect x="510" y="136" width="278" height="52" rx="8" fill="#ECFDF3" stroke="#ABEFC6" stroke-width="1.2"/>
+<text x="532" y="168" font-size="16" fill="#067647" font-weight="800" text-anchor="middle" xml:space="preserve">✓</text>
+<text x="550" y="167" font-size="12.5" fill="#067647" font-weight="700" text-anchor="start" xml:space="preserve">200 새 토큰 쌍</text>
+<rect x="800" y="136" width="278" height="52" rx="8" fill="#ECFDF3" stroke="#ABEFC6" stroke-width="1.2"/>
+<text x="822" y="168" font-size="16" fill="#067647" font-weight="800" text-anchor="middle" xml:space="preserve">✓</text>
+<text x="840" y="167" font-size="12.5" fill="#067647" font-weight="700" text-anchor="start" xml:space="preserve">200 logged out</text></svg><ul class="notes"><li>type 검사가 없으면 수명 7일짜리 refresh로 API를 호출할 수 있게 됨 → 짧은 access의 의미가 사라짐</li></ul></section><section class="card" id="s5"><h2><span class="n">7</span>POST /refresh 내부 — 검사 순서<span class="chip p" style="margin-left:auto;font-weight:700">개념.md 4·5장</span></h2><p class="lead"><b>TODO 6</b>의 핵심입니다. 위에서부터 차례로 검사하고, 하나라도 걸리면 오른쪽 401로 끝납니다.</p><svg viewBox="0 0 1100 700" role="img" xmlns="http://www.w3.org/2000/svg"><defs><marker id="ah-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563EB"/></marker><marker id="ah-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7C3AED"/></marker><marker id="ah-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#B42318"/></marker><marker id="ah-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#067647"/></marker></defs><rect x="60" y="17" width="420" height="42" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="60" y="14" width="420" height="42" rx="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.4"/>
+<text x="270.0" y="42" font-size="13" fill="#475569" font-weight="800" text-anchor="middle" xml:space="preserve">POST /refresh  {"refresh_token": …}</text>
+<rect x="60" y="101" width="420" height="46" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="60" y="98" width="420" height="46" rx="10" fill="#F5F3FF" stroke="#DDD6FE" stroke-width="1.4"/>
+<text x="270.0" y="118" font-size="13" fill="#7C3AED" font-weight="800" text-anchor="middle" xml:space="preserve">① jwt.decode — 서명 · 만료 확인</text>
+<text x="270.0" y="136" font-size="11" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">decode_token(token, "refresh")  · TODO 4</text>
+<rect x="60" y="185" width="420" height="46" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="60" y="182" width="420" height="46" rx="10" fill="#F5F3FF" stroke="#DDD6FE" stroke-width="1.4"/>
+<text x="270.0" y="202" font-size="13" fill="#7C3AED" font-weight="800" text-anchor="middle" xml:space="preserve">② payload["type"] == "refresh" ?</text>
+<text x="270.0" y="220" font-size="11" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">access를 넣으면 여기서 막힘</text>
+<rect x="60" y="269" width="420" height="46" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="60" y="266" width="420" height="46" rx="10" fill="#F5F3FF" stroke="#DDD6FE" stroke-width="1.4"/>
+<text x="270.0" y="286" font-size="13" fill="#7C3AED" font-weight="800" text-anchor="middle" xml:space="preserve">③ jti가 REFRESH_STORE에 있나?</text>
+<text x="270.0" y="304" font-size="11" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">서버가 발급한 토큰인가</text>
+<rect x="60" y="353" width="420" height="70" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="60" y="350" width="420" height="70" rx="10" fill="#F5F3FF" stroke="#DDD6FE" stroke-width="1.4"/>
+<text x="270.0" y="370" font-size="13" fill="#7C3AED" font-weight="800" text-anchor="middle" xml:space="preserve">④ record["revoked"] 인가?</text>
+<text x="270.0" y="388" font-size="11" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">이미 쓰였거나 폐기된 토큰인가</text>
+<rect x="60" y="479" width="420" height="46" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="60" y="476" width="420" height="46" rx="10" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.4"/>
+<text x="270.0" y="496" font-size="13" fill="#2563EB" font-weight="800" text-anchor="middle" xml:space="preserve">⑤ 회전: 이 jti를 revoked, "rotated"</text>
+<text x="270.0" y="514" font-size="11" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">한 번 쓴 refresh는 즉시 폐기</text>
+<rect x="60" y="563" width="420" height="46" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="60" y="560" width="420" height="46" rx="10" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.4"/>
+<text x="270.0" y="580" font-size="13" fill="#2563EB" font-weight="800" text-anchor="middle" xml:space="preserve">⑥ issue_tokens(user, family=F)</text>
+<text x="270.0" y="598" font-size="11" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">같은 family로 새 access + 새 refresh</text>
+<rect x="60" y="647" width="420" height="42" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="60" y="644" width="420" height="42" rx="10" fill="#ECFDF3" stroke="#ABEFC6" stroke-width="1.4"/>
+<text x="270.0" y="672" font-size="13" fill="#067647" font-weight="800" text-anchor="middle" xml:space="preserve">200  새 토큰 쌍</text>
+<path d="M270.0,58 L270.0,94" fill="none" stroke="#2563EB" stroke-width="1.7" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="280.0" y="81.0" font-size="11" fill="#067647" font-weight="700" text-anchor="start" xml:space="preserve"></text>
+<path d="M270.0,146 L270.0,178" fill="none" stroke="#2563EB" stroke-width="1.7" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="280.0" y="167.0" font-size="11" fill="#067647" font-weight="700" text-anchor="start" xml:space="preserve">예</text>
+<path d="M270.0,230 L270.0,262" fill="none" stroke="#2563EB" stroke-width="1.7" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="280.0" y="251.0" font-size="11" fill="#067647" font-weight="700" text-anchor="start" xml:space="preserve">예</text>
+<path d="M270.0,314 L270.0,346" fill="none" stroke="#2563EB" stroke-width="1.7" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="280.0" y="335.0" font-size="11" fill="#067647" font-weight="700" text-anchor="start" xml:space="preserve">예</text>
+<path d="M270.0,422 L270.0,472" fill="none" stroke="#2563EB" stroke-width="1.7" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="280.0" y="452.0" font-size="11" fill="#067647" font-weight="700" text-anchor="start" xml:space="preserve">아니오</text>
+<path d="M270.0,524 L270.0,556" fill="none" stroke="#2563EB" stroke-width="1.7" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="280.0" y="545.0" font-size="11" fill="#067647" font-weight="700" text-anchor="start" xml:space="preserve"></text>
+<path d="M270.0,608 L270.0,640" fill="none" stroke="#2563EB" stroke-width="1.7" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="280.0" y="629.0" font-size="11" fill="#067647" font-weight="700" text-anchor="start" xml:space="preserve"></text>
+<rect x="600" y="98" width="480" height="58" rx="10" fill="#FEF3F2" stroke="#FECDCA" stroke-width="1.3"/>
+<text x="616" y="120" font-size="12.5" text-anchor="start" xml:space="preserve"><tspan fill="#64748B" font-weight="400">만료 → </tspan><tspan fill="#B42318" font-weight="800">401 Refresh token has expired</tspan></text>
+<text x="616" y="144" font-size="12.5" text-anchor="start" xml:space="preserve"><tspan fill="#64748B" font-weight="400">서명·형식 오류 → </tspan><tspan fill="#B42318" font-weight="800">401 Invalid token</tspan></text>
+<rect x="600" y="182" width="480" height="46" rx="10" fill="#FEF3F2" stroke="#FECDCA" stroke-width="1.3"/>
+<text x="616" y="210" font-size="12.5" text-anchor="start" xml:space="preserve"><tspan fill="#64748B" font-weight="400"></tspan><tspan fill="#B42318" font-weight="800">401 Invalid token type</tspan></text>
+<rect x="600" y="266" width="480" height="46" rx="10" fill="#FEF3F2" stroke="#FECDCA" stroke-width="1.3"/>
+<text x="616" y="294" font-size="12.5" text-anchor="start" xml:space="preserve"><tspan fill="#64748B" font-weight="400">없음 → </tspan><tspan fill="#B42318" font-weight="800">401 Invalid refresh token</tspan></text>
+<rect x="600" y="340" width="480" height="92" rx="10" fill="#FEF3F2" stroke="#FECDCA" stroke-width="1.3"/>
+<text x="616" y="362" font-size="12.5" text-anchor="start" xml:space="preserve"><tspan fill="#64748B" font-weight="400">reason == "rotated" → </tspan><tspan fill="#B42318" font-weight="800">재사용! revoke_family(F, "reuse")</tspan></text>
+<text x="616" y="386" font-size="12.5" text-anchor="start" xml:space="preserve"><tspan fill="#64748B" font-weight="400"></tspan><tspan fill="#B42318" font-weight="800">      401 Refresh token reuse detected</tspan></text>
+<text x="616" y="410" font-size="12.5" text-anchor="start" xml:space="preserve"><tspan fill="#64748B" font-weight="400">그 외 (logout · reuse) → </tspan><tspan fill="#B42318" font-weight="800">401 Refresh token revoked</tspan></text>
+<path d="M484,121 L594,121" fill="none" stroke="#B42318" stroke-width="1.7" marker-end="url(#ah-red)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="516.5" y="102.0" width="45.0" height="17" rx="4" fill="#fff"/>
+<text x="539.0" y="114" font-size="11" fill="#B42318" font-weight="700" text-anchor="middle" xml:space="preserve">아니오</text>
+<path d="M484,205 L594,205" fill="none" stroke="#B42318" stroke-width="1.7" marker-end="url(#ah-red)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="516.5" y="186.0" width="45.0" height="17" rx="4" fill="#fff"/>
+<text x="539.0" y="198" font-size="11" fill="#B42318" font-weight="700" text-anchor="middle" xml:space="preserve">아니오</text>
+<path d="M484,289 L594,289" fill="none" stroke="#B42318" stroke-width="1.7" marker-end="url(#ah-red)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="516.5" y="270.0" width="45.0" height="17" rx="4" fill="#fff"/>
+<text x="539.0" y="282" font-size="11" fill="#B42318" font-weight="700" text-anchor="middle" xml:space="preserve">아니오</text>
+<path d="M484,385 L594,385" fill="none" stroke="#B42318" stroke-width="1.7" marker-end="url(#ah-red)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="527.5" y="366.0" width="23.0" height="17" rx="4" fill="#fff"/>
+<text x="539.0" y="378" font-size="11" fill="#B42318" font-weight="700" text-anchor="middle" xml:space="preserve">예</text></svg><ul class="notes"><li>①② 는 <code>decode_token</code>이 처리 — 서명·만료·type은 토큰만 보고 판단 (서버 저장소 조회 X)</li><li>③④ 는 <b>서버 저장소</b>를 봐야만 알 수 있음 — access token에는 없는 단계 → 로그아웃·폐기가 가능한 이유</li><li>⑤를 ⑥보다 먼저: 같은 refresh로 동시에 두 번 요청해도 두 번째는 ④에서 막힘</li></ul></section><section class="card" id="s6"><h2><span class="n">8</span>회전 + 재사용 감지 — 탈취를 알아채는 방법<span class="chip p" style="margin-left:auto;font-weight:700">개념.md 4·5장</span></h2><p class="lead">refresh는 <b>한 번만</b> 쓸 수 있습니다. 이미 쓴(rotated) 토큰이 다시 오면 누군가 복사한 것 → 서버는 누가 진짜인지 모르므로 그 로그인(family) 전체를 끊습니다.</p><svg viewBox="0 0 1100 420" role="img" xmlns="http://www.w3.org/2000/svg"><defs><marker id="ah-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563EB"/></marker><marker id="ah-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7C3AED"/></marker><marker id="ah-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#B42318"/></marker><marker id="ah-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#067647"/></marker></defs><rect x="10" y="13" width="258" height="395" rx="12" fill="#1E293B" opacity="0.05"/>
+<rect x="10" y="10" width="258" height="395" rx="12" fill="#fff" stroke="#E2E8F0" stroke-width="1.4"/>
+<text x="24" y="36" font-size="14" fill="#0F172A" font-weight="800" text-anchor="start" xml:space="preserve">① 로그인</text>
+<rect x="24" y="48" width="80.4" height="22" rx="11" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+<text x="32" y="63" font-size="11.5" fill="#475569" font-weight="700" text-anchor="start" xml:space="preserve">정상 사용자</text>
+<rect x="24" y="82" width="230" height="30" rx="7" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1"/>
+<text x="139.0" y="102" font-size="12" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">POST /token</text>
+<text x="24" y="138" font-size="11" fill="#64748B" font-weight="700" text-anchor="start" xml:space="preserve">REFRESH_STORE (family F)</text>
+<rect x="24" y="146" width="230" height="86" rx="8" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+<text x="38" y="164" font-size="10.5" fill="#64748B" font-weight="700" text-anchor="start" xml:space="preserve">jti</text>
+<text x="90" y="164" font-size="10.5" fill="#64748B" font-weight="700" text-anchor="start" xml:space="preserve">상태</text>
+<text x="38" y="192" font-size="13" fill="#7C3AED" font-weight="800" text-anchor="start" xml:space="preserve">R1</text>
+<rect x="86" y="177" width="68.9" height="21" rx="10" fill="#fff" stroke="#067647" stroke-width="1.1"/>
+<text x="94" y="192" font-size="11.5" fill="#067647" font-weight="700" text-anchor="start" xml:space="preserve">사용 가능</text>
+<rect x="24" y="342" width="230" height="50" rx="8" fill="#ECFDF3" stroke="#ABEFC6" stroke-width="1.2"/>
+<text x="36" y="362" font-size="13" fill="#067647" font-weight="800" text-anchor="start" xml:space="preserve">200</text>
+<text x="36" y="382" font-size="11.5" fill="#067647" font-weight="700" text-anchor="start" xml:space="preserve">A1 + R1</text>
+<path d="M270,210 L282,210" fill="none" stroke="#475569" stroke-width="1.7" marker-end="url(#ah-gray)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="284" y="13" width="258" height="395" rx="12" fill="#1E293B" opacity="0.05"/>
+<rect x="284" y="10" width="258" height="395" rx="12" fill="#fff" stroke="#E2E8F0" stroke-width="1.4"/>
+<text x="298" y="36" font-size="14" fill="#0F172A" font-weight="800" text-anchor="start" xml:space="preserve">② 재발급</text>
+<rect x="298" y="48" width="80.4" height="22" rx="11" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+<text x="306" y="63" font-size="11.5" fill="#2563EB" font-weight="700" text-anchor="start" xml:space="preserve">정상 사용자</text>
+<rect x="298" y="82" width="230" height="30" rx="7" fill="#F5F3FF" stroke="#DDD6FE" stroke-width="1"/>
+<text x="413.0" y="102" font-size="12" fill="#7C3AED" font-weight="700" text-anchor="middle" xml:space="preserve">POST /refresh R1</text>
+<text x="298" y="138" font-size="11" fill="#64748B" font-weight="700" text-anchor="start" xml:space="preserve">REFRESH_STORE (family F)</text>
+<rect x="298" y="146" width="230" height="86" rx="8" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+<text x="312" y="164" font-size="10.5" fill="#64748B" font-weight="700" text-anchor="start" xml:space="preserve">jti</text>
+<text x="364" y="164" font-size="10.5" fill="#64748B" font-weight="700" text-anchor="start" xml:space="preserve">상태</text>
+<text x="312" y="192" font-size="13" fill="#7C3AED" font-weight="800" text-anchor="start" xml:space="preserve">R1</text>
+<rect x="360" y="177" width="64.3" height="21" rx="10" fill="#fff" stroke="#64748B" stroke-width="1.1"/>
+<text x="368" y="192" font-size="11.5" fill="#64748B" font-weight="700" text-anchor="start" xml:space="preserve">rotated</text>
+<text x="312" y="222" font-size="13" fill="#7C3AED" font-weight="800" text-anchor="start" xml:space="preserve">R2</text>
+<rect x="360" y="207" width="68.9" height="21" rx="10" fill="#fff" stroke="#067647" stroke-width="1.1"/>
+<text x="368" y="222" font-size="11.5" fill="#067647" font-weight="700" text-anchor="start" xml:space="preserve">사용 가능</text>
+<rect x="298" y="342" width="230" height="50" rx="8" fill="#ECFDF3" stroke="#ABEFC6" stroke-width="1.2"/>
+<text x="310" y="362" font-size="13" fill="#067647" font-weight="800" text-anchor="start" xml:space="preserve">200</text>
+<text x="310" y="382" font-size="11.5" fill="#067647" font-weight="700" text-anchor="start" xml:space="preserve">A2 + R2</text>
+<path d="M544,210 L556,210" fill="none" stroke="#475569" stroke-width="1.7" marker-end="url(#ah-gray)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="558" y="13" width="258" height="395" rx="12" fill="#1E293B" opacity="0.05"/>
+<rect x="558" y="10" width="258" height="395" rx="12" fill="#fff" stroke="#FECDCA" stroke-width="1.4"/>
+<text x="572" y="36" font-size="14" fill="#0F172A" font-weight="800" text-anchor="start" xml:space="preserve">③ 재사용 공격</text>
+<rect x="572" y="48" width="126.4" height="22" rx="11" fill="#FEF3F2" stroke="#FECDCA" stroke-width="1"/>
+<text x="580" y="63" font-size="11.5" fill="#B42318" font-weight="700" text-anchor="start" xml:space="preserve">공격자 (R1 복사본)</text>
+<rect x="572" y="82" width="230" height="30" rx="7" fill="#F5F3FF" stroke="#DDD6FE" stroke-width="1"/>
+<text x="687.0" y="102" font-size="12" fill="#7C3AED" font-weight="700" text-anchor="middle" xml:space="preserve">POST /refresh R1</text>
+<text x="572" y="138" font-size="11" fill="#64748B" font-weight="700" text-anchor="start" xml:space="preserve">REFRESH_STORE (family F)</text>
+<rect x="572" y="146" width="230" height="86" rx="8" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+<text x="586" y="164" font-size="10.5" fill="#64748B" font-weight="700" text-anchor="start" xml:space="preserve">jti</text>
+<text x="638" y="164" font-size="10.5" fill="#64748B" font-weight="700" text-anchor="start" xml:space="preserve">상태</text>
+<text x="586" y="192" font-size="13" fill="#7C3AED" font-weight="800" text-anchor="start" xml:space="preserve">R1</text>
+<rect x="634" y="177" width="64.3" height="21" rx="10" fill="#fff" stroke="#64748B" stroke-width="1.1"/>
+<text x="642" y="192" font-size="11.5" fill="#64748B" font-weight="700" text-anchor="start" xml:space="preserve">rotated</text>
+<text x="586" y="222" font-size="13" fill="#7C3AED" font-weight="800" text-anchor="start" xml:space="preserve">R2</text>
+<rect x="634" y="207" width="119.50000000000003" height="21" rx="10" fill="#fff" stroke="#B42318" stroke-width="1.1"/>
+<text x="642" y="222" font-size="11.5" fill="#B42318" font-weight="700" text-anchor="start" xml:space="preserve">revoked · reuse</text>
+<text x="572" y="262" font-size="11.5" fill="#B42318" font-weight="700" text-anchor="start" xml:space="preserve">R1은 이미 rotated</text>
+<text x="572" y="282" font-size="11.5" fill="#B42318" font-weight="700" text-anchor="start" xml:space="preserve">→ 탈취 의심</text>
+<text x="572" y="302" font-size="11.5" fill="#B42318" font-weight="700" text-anchor="start" xml:space="preserve">→ family F 전체 폐기</text>
+<rect x="572" y="342" width="230" height="50" rx="8" fill="#FEF3F2" stroke="#FECDCA" stroke-width="1.2"/>
+<text x="584" y="362" font-size="13" fill="#B42318" font-weight="800" text-anchor="start" xml:space="preserve">401</text>
+<text x="584" y="382" font-size="11.5" fill="#B42318" font-weight="700" text-anchor="start" xml:space="preserve">Refresh token reuse detected</text>
+<path d="M818,210 L830,210" fill="none" stroke="#475569" stroke-width="1.7" marker-end="url(#ah-gray)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="832" y="13" width="258" height="395" rx="12" fill="#1E293B" opacity="0.05"/>
+<rect x="832" y="10" width="258" height="395" rx="12" fill="#fff" stroke="#E2E8F0" stroke-width="1.4"/>
+<text x="846" y="36" font-size="14" fill="#0F172A" font-weight="800" text-anchor="start" xml:space="preserve">④ 그 후</text>
+<rect x="846" y="48" width="80.4" height="22" rx="11" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+<text x="854" y="63" font-size="11.5" fill="#2563EB" font-weight="700" text-anchor="start" xml:space="preserve">정상 사용자</text>
+<rect x="846" y="82" width="230" height="30" rx="7" fill="#F5F3FF" stroke="#DDD6FE" stroke-width="1"/>
+<text x="961.0" y="102" font-size="12" fill="#7C3AED" font-weight="700" text-anchor="middle" xml:space="preserve">POST /refresh R2</text>
+<text x="846" y="138" font-size="11" fill="#64748B" font-weight="700" text-anchor="start" xml:space="preserve">REFRESH_STORE (family F)</text>
+<rect x="846" y="146" width="230" height="86" rx="8" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+<text x="860" y="164" font-size="10.5" fill="#64748B" font-weight="700" text-anchor="start" xml:space="preserve">jti</text>
+<text x="912" y="164" font-size="10.5" fill="#64748B" font-weight="700" text-anchor="start" xml:space="preserve">상태</text>
+<text x="860" y="192" font-size="13" fill="#7C3AED" font-weight="800" text-anchor="start" xml:space="preserve">R1</text>
+<rect x="908" y="177" width="64.3" height="21" rx="10" fill="#fff" stroke="#64748B" stroke-width="1.1"/>
+<text x="916" y="192" font-size="11.5" fill="#64748B" font-weight="700" text-anchor="start" xml:space="preserve">rotated</text>
+<text x="860" y="222" font-size="13" fill="#7C3AED" font-weight="800" text-anchor="start" xml:space="preserve">R2</text>
+<rect x="908" y="207" width="119.50000000000003" height="21" rx="10" fill="#fff" stroke="#B42318" stroke-width="1.1"/>
+<text x="916" y="222" font-size="11.5" fill="#B42318" font-weight="700" text-anchor="start" xml:space="preserve">revoked · reuse</text>
+<text x="846" y="262" font-size="11.5" fill="#0F172A" font-weight="400" text-anchor="start" xml:space="preserve">R2도 폐기됨</text>
+<text x="846" y="282" font-size="11.5" fill="#0F172A" font-weight="400" text-anchor="start" xml:space="preserve">→ 다시 로그인 필요</text>
+<rect x="846" y="342" width="230" height="50" rx="8" fill="#FEF3F2" stroke="#FECDCA" stroke-width="1.2"/>
+<text x="858" y="362" font-size="13" fill="#B42318" font-weight="800" text-anchor="start" xml:space="preserve">401</text>
+<text x="858" y="382" font-size="11.5" fill="#B42318" font-weight="700" text-anchor="start" xml:space="preserve">Refresh token revoked</text></svg><ul class="notes"><li>③ 에서 공격자가 먼저 쓰든, 정상 사용자가 먼저 쓰든 <b>두 번째로 쓰는 순간</b> 감지됨 → 공격자도 결국 차단</li><li><code>revoke_family</code>는 같은 family만 폐기 — 다른 기기에서 로그인한 family G는 영향 없음 (<code>test_other_login_not_affected</code>)</li><li>회전을 하지 않으면 공격자와 사용자가 같은 R1을 7일 내내 함께 써도 서버는 구분할 수 없음</li></ul></section><section class="card" id="s7"><h2><span class="n">9</span>로그아웃 — 무엇이 끊기고 무엇이 남나<span class="chip p" style="margin-left:auto;font-weight:700">개념.md 6장</span></h2><p class="lead">로그아웃은 <b>refresh</b>를 폐기합니다. access는 서버가 기억하지 않으므로 만료될 때까지 살아 있습니다 — access를 짧게 하는 이유입니다.</p><svg viewBox="0 0 1100 290" role="img" xmlns="http://www.w3.org/2000/svg"><defs><marker id="ah-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563EB"/></marker><marker id="ah-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7C3AED"/></marker><marker id="ah-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#B42318"/></marker><marker id="ah-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#067647"/></marker></defs><rect x="10" y="13" width="430" height="270" rx="12" fill="#1E293B" opacity="0.05"/>
+<rect x="10" y="10" width="430" height="270" rx="12" fill="#fff" stroke="#DDD6FE" stroke-width="1.4"/>
+<text x="28" y="38" font-size="13" fill="#7C3AED" font-weight="800" text-anchor="start" xml:space="preserve">POST /logout {"refresh_token": R3}</text>
+<text x="28" y="64" font-size="12" fill="#0F172A" font-weight="400" text-anchor="start" xml:space="preserve">→ revoke_family(F, "logout")</text>
+<rect x="28" y="80" width="394" height="104" rx="8" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+<text x="44" y="106" font-size="13" fill="#7C3AED" font-weight="800" text-anchor="start" xml:space="preserve">R1</text>
+<rect x="96" y="91" width="64.3" height="21" rx="10" fill="#fff" stroke="#64748B" stroke-width="1.1"/>
+<text x="104" y="106" font-size="11.5" fill="#64748B" font-weight="700" text-anchor="start" xml:space="preserve">rotated</text>
+<text x="44" y="134" font-size="13" fill="#7C3AED" font-weight="800" text-anchor="start" xml:space="preserve">R2</text>
+<rect x="96" y="119" width="64.3" height="21" rx="10" fill="#fff" stroke="#64748B" stroke-width="1.1"/>
+<text x="104" y="134" font-size="11.5" fill="#64748B" font-weight="700" text-anchor="start" xml:space="preserve">rotated</text>
+<text x="44" y="162" font-size="13" fill="#7C3AED" font-weight="800" text-anchor="start" xml:space="preserve">R3</text>
+<rect x="96" y="147" width="126.40000000000003" height="21" rx="10" fill="#fff" stroke="#B42318" stroke-width="1.1"/>
+<text x="104" y="162" font-size="11.5" fill="#B42318" font-weight="700" text-anchor="start" xml:space="preserve">revoked · logout</text>
+<text x="28" y="214" font-size="12" text-anchor="start" xml:space="preserve"><tspan fill="#0F172A" font-weight="400">POST /refresh R3 → </tspan><tspan fill="#B42318" font-weight="700">401 Refresh token revoked</tspan></text>
+<text x="28" y="240" font-size="12" text-anchor="start" xml:space="preserve"><tspan fill="#0F172A" font-weight="400">→ 더 이상 새 access를 받을 수 없음 </tspan><tspan fill="#067647" font-weight="800">✓</tspan></text>
+<text x="470" y="38" font-size="13" fill="#2563EB" font-weight="800" text-anchor="start" xml:space="preserve">로그아웃 전에 받은 access A3는?</text>
+<line x1="490" y1="150" x2="1060" y2="150" stroke="#CBD5E1" stroke-width="1.4"/>
+<rect x="490" y="100" width="170" height="34" rx="6" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.2"/>
+<text x="575.0" y="122" font-size="11.5" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">A3 발급 · 정상 사용</text>
+<rect x="660" y="100" width="270" height="34" rx="6" fill="#FFFBEB" stroke="#F79009" stroke-width="1.4" stroke-dasharray="5 3"/>
+<text x="795.0" y="122" font-size="11.5" fill="#B54708" font-weight="800" text-anchor="middle" xml:space="preserve">로그아웃했지만 아직 유효!</text>
+<rect x="930" y="100" width="130" height="34" rx="6" fill="#FEF3F2" stroke="#FECDCA" stroke-width="1.2"/>
+<text x="995.0" y="122" font-size="11.5" fill="#B42318" font-weight="700" text-anchor="middle" xml:space="preserve">만료 → 401</text>
+<line x1="490" y1="92" x2="490" y2="160" stroke="#2563EB" stroke-width="1.4"/>
+<text x="490" y="178" font-size="11" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">발급</text>
+<line x1="660" y1="92" x2="660" y2="160" stroke="#7C3AED" stroke-width="1.4"/>
+<text x="660" y="178" font-size="11" fill="#7C3AED" font-weight="700" text-anchor="middle" xml:space="preserve">logout</text>
+<line x1="930" y1="92" x2="930" y2="160" stroke="#B42318" stroke-width="1.4"/>
+<text x="930" y="178" font-size="11" fill="#B42318" font-weight="700" text-anchor="middle" xml:space="preserve">exp (발급+15분)</text>
+<text x="470" y="64" font-size="11.5" text-anchor="start" xml:space="preserve"><tspan fill="#0F172A" font-weight="400">GET /me Bearer A3 → </tspan><tspan fill="#067647" font-weight="800">200</tspan><tspan fill="#64748B" font-weight="400">  (test_logout_revokes_refresh_but_access_lives)</tspan></text>
+<rect x="470" y="200" width="590" height="80" rx="8" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+<text x="486" y="224" font-size="12" fill="#0F172A" font-weight="700" text-anchor="start" xml:space="preserve">왜? access는 서버에 저장하지 않으므로 서명 + exp만 맞으면 통과</text>
+<text x="486" y="248" font-size="11.5" fill="#0F172A" font-weight="400" text-anchor="start" xml:space="preserve">· 줄이는 법 ①  access 수명을 더 짧게 (5분)</text>
+<text x="486" y="268" font-size="11.5" fill="#0F172A" font-weight="400" text-anchor="start" xml:space="preserve">· 줄이는 법 ②  access에 jti를 넣고 로그아웃 시 차단 목록(Redis)에 등록</text></svg></section><section class="card" id="resp"><h2><span class="n">10</span>응답 지도 — 상황별 상태 코드와 메시지<span class="chip p" style="margin-left:auto;font-weight:700">개념.md 7장</span></h2><p class="lead">4개 엔드포인트가 상황에 따라 돌려주는 응답입니다. <code>pytest</code>와 Postman에서 확인하는 메시지가 모두 이 안에 있습니다.</p><svg viewBox="0 0 1100 550" role="img" xmlns="http://www.w3.org/2000/svg"><defs><marker id="ah-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563EB"/></marker><marker id="ah-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7C3AED"/></marker><marker id="ah-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#B42318"/></marker><marker id="ah-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#067647"/></marker></defs><rect x="10" y="10" width="200" height="58" rx="10" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.3"/>
+<text x="110" y="36.0" font-size="13.5" fill="#2563EB" font-weight="800" text-anchor="middle" xml:space="preserve">POST /token</text>
+<text x="110" y="55.0" font-size="10.5" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">login()</text>
+<path d="M214,39.0 L240,39.0 L240,23 L262,23" fill="none" stroke="#475569" stroke-width="1.7" marker-end="url(#ah-gray)" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="272" y="28" font-size="12" fill="#0F172A" font-weight="400" text-anchor="start" xml:space="preserve">정상 로그인</text>
+<rect x="560" y="10" width="54" height="26" rx="6" fill="#ECFDF3" stroke="#ABEFC6" stroke-width="1.1"/>
+<text x="587" y="28" font-size="12.5" fill="#067647" font-weight="800" text-anchor="middle" xml:space="preserve">200</text>
+<text x="630" y="28" font-size="12" fill="#067647" font-weight="700" text-anchor="start" xml:space="preserve">access + refresh + expires_in 900</text>
+<path d="M214,39.0 L240,39.0 L240,55 L262,55" fill="none" stroke="#475569" stroke-width="1.7" marker-end="url(#ah-gray)" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="272" y="60" font-size="12" fill="#0F172A" font-weight="400" text-anchor="start" xml:space="preserve">비밀번호 틀림</text>
+<rect x="560" y="42" width="54" height="26" rx="6" fill="#FEF3F2" stroke="#FECDCA" stroke-width="1.1"/>
+<text x="587" y="60" font-size="12.5" fill="#B42318" font-weight="800" text-anchor="middle" xml:space="preserve">401</text>
+<text x="630" y="60" font-size="12" fill="#B42318" font-weight="700" text-anchor="start" xml:space="preserve">Incorrect username or password</text>
+<rect x="10" y="92" width="200" height="90" rx="10" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.3"/>
+<text x="110" y="134.0" font-size="13.5" fill="#2563EB" font-weight="800" text-anchor="middle" xml:space="preserve">GET /me</text>
+<text x="110" y="153.0" font-size="10.5" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">get_current_user</text>
+<path d="M214,137.0 L240,137.0 L240,105 L262,105" fill="none" stroke="#475569" stroke-width="1.7" marker-end="url(#ah-gray)" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="272" y="110" font-size="12" fill="#0F172A" font-weight="400" text-anchor="start" xml:space="preserve">access 사용</text>
+<rect x="560" y="92" width="54" height="26" rx="6" fill="#ECFDF3" stroke="#ABEFC6" stroke-width="1.1"/>
+<text x="587" y="110" font-size="12.5" fill="#067647" font-weight="800" text-anchor="middle" xml:space="preserve">200</text>
+<text x="630" y="110" font-size="12" fill="#067647" font-weight="700" text-anchor="start" xml:space="preserve">{"username":"alice","role":"user"}</text>
+<path d="M214,137.0 L240,137.0 L240,137 L262,137" fill="none" stroke="#475569" stroke-width="1.7" marker-end="url(#ah-gray)" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="272" y="142" font-size="12" fill="#0F172A" font-weight="400" text-anchor="start" xml:space="preserve">refresh로 호출</text>
+<rect x="560" y="124" width="54" height="26" rx="6" fill="#FEF3F2" stroke="#FECDCA" stroke-width="1.1"/>
+<text x="587" y="142" font-size="12.5" fill="#B42318" font-weight="800" text-anchor="middle" xml:space="preserve">401</text>
+<text x="630" y="142" font-size="12" fill="#B42318" font-weight="700" text-anchor="start" xml:space="preserve">Invalid token type</text>
+<path d="M214,137.0 L240,137.0 L240,169 L262,169" fill="none" stroke="#475569" stroke-width="1.7" marker-end="url(#ah-gray)" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="272" y="174" font-size="12" fill="#0F172A" font-weight="400" text-anchor="start" xml:space="preserve">access 만료</text>
+<rect x="560" y="156" width="54" height="26" rx="6" fill="#FEF3F2" stroke="#FECDCA" stroke-width="1.1"/>
+<text x="587" y="174" font-size="12.5" fill="#B42318" font-weight="800" text-anchor="middle" xml:space="preserve">401</text>
+<text x="630" y="174" font-size="12" fill="#B42318" font-weight="700" text-anchor="start" xml:space="preserve">Token has expired</text>
+<rect x="10" y="206" width="200" height="250" rx="10" fill="#F5F3FF" stroke="#DDD6FE" stroke-width="1.3"/>
+<text x="110" y="328.0" font-size="13.5" fill="#7C3AED" font-weight="800" text-anchor="middle" xml:space="preserve">POST /refresh</text>
+<text x="110" y="347.0" font-size="10.5" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">refresh()</text>
+<path d="M214,331.0 L240,331.0 L240,219 L262,219" fill="none" stroke="#475569" stroke-width="1.7" marker-end="url(#ah-gray)" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="272" y="224" font-size="12" fill="#0F172A" font-weight="400" text-anchor="start" xml:space="preserve">정상</text>
+<rect x="560" y="206" width="54" height="26" rx="6" fill="#ECFDF3" stroke="#ABEFC6" stroke-width="1.1"/>
+<text x="587" y="224" font-size="12.5" fill="#067647" font-weight="800" text-anchor="middle" xml:space="preserve">200</text>
+<text x="630" y="224" font-size="12" fill="#067647" font-weight="700" text-anchor="start" xml:space="preserve">새 access + 새 refresh (회전)</text>
+<path d="M214,331.0 L240,331.0 L240,251 L262,251" fill="none" stroke="#475569" stroke-width="1.7" marker-end="url(#ah-gray)" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="272" y="256" font-size="12" fill="#0F172A" font-weight="400" text-anchor="start" xml:space="preserve">access를 넣음</text>
+<rect x="560" y="238" width="54" height="26" rx="6" fill="#FEF3F2" stroke="#FECDCA" stroke-width="1.1"/>
+<text x="587" y="256" font-size="12.5" fill="#B42318" font-weight="800" text-anchor="middle" xml:space="preserve">401</text>
+<text x="630" y="256" font-size="12" fill="#B42318" font-weight="700" text-anchor="start" xml:space="preserve">Invalid token type</text>
+<path d="M214,331.0 L240,331.0 L240,283 L262,283" fill="none" stroke="#475569" stroke-width="1.7" marker-end="url(#ah-gray)" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="272" y="288" font-size="12" fill="#0F172A" font-weight="400" text-anchor="start" xml:space="preserve">이미 쓴 refresh 재사용</text>
+<rect x="560" y="270" width="54" height="26" rx="6" fill="#FEF3F2" stroke="#FECDCA" stroke-width="1.1"/>
+<text x="587" y="288" font-size="12.5" fill="#B42318" font-weight="800" text-anchor="middle" xml:space="preserve">401</text>
+<text x="630" y="288" font-size="12" fill="#B42318" font-weight="700" text-anchor="start" xml:space="preserve">Refresh token reuse detected</text>
+<path d="M214,331.0 L240,331.0 L240,315 L262,315" fill="none" stroke="#475569" stroke-width="1.7" marker-end="url(#ah-gray)" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="272" y="320" font-size="12" fill="#0F172A" font-weight="400" text-anchor="start" xml:space="preserve">재사용 감지 후 최신 refresh</text>
+<rect x="560" y="302" width="54" height="26" rx="6" fill="#FEF3F2" stroke="#FECDCA" stroke-width="1.1"/>
+<text x="587" y="320" font-size="12.5" fill="#B42318" font-weight="800" text-anchor="middle" xml:space="preserve">401</text>
+<text x="630" y="320" font-size="12" fill="#B42318" font-weight="700" text-anchor="start" xml:space="preserve">Refresh token revoked</text>
+<path d="M214,331.0 L240,331.0 L240,347 L262,347" fill="none" stroke="#475569" stroke-width="1.7" marker-end="url(#ah-gray)" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="272" y="352" font-size="12" fill="#0F172A" font-weight="400" text-anchor="start" xml:space="preserve">로그아웃한 refresh</text>
+<rect x="560" y="334" width="54" height="26" rx="6" fill="#FEF3F2" stroke="#FECDCA" stroke-width="1.1"/>
+<text x="587" y="352" font-size="12.5" fill="#B42318" font-weight="800" text-anchor="middle" xml:space="preserve">401</text>
+<text x="630" y="352" font-size="12" fill="#B42318" font-weight="700" text-anchor="start" xml:space="preserve">Refresh token revoked</text>
+<path d="M214,331.0 L240,331.0 L240,379 L262,379" fill="none" stroke="#475569" stroke-width="1.7" marker-end="url(#ah-gray)" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="272" y="384" font-size="12" fill="#0F172A" font-weight="400" text-anchor="start" xml:space="preserve">refresh 만료</text>
+<rect x="560" y="366" width="54" height="26" rx="6" fill="#FEF3F2" stroke="#FECDCA" stroke-width="1.1"/>
+<text x="587" y="384" font-size="12.5" fill="#B42318" font-weight="800" text-anchor="middle" xml:space="preserve">401</text>
+<text x="630" y="384" font-size="12" fill="#B42318" font-weight="700" text-anchor="start" xml:space="preserve">Refresh token has expired</text>
+<path d="M214,331.0 L240,331.0 L240,411 L262,411" fill="none" stroke="#475569" stroke-width="1.7" marker-end="url(#ah-gray)" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="272" y="416" font-size="12" fill="#0F172A" font-weight="400" text-anchor="start" xml:space="preserve">발급한 적 없는 jti</text>
+<rect x="560" y="398" width="54" height="26" rx="6" fill="#FEF3F2" stroke="#FECDCA" stroke-width="1.1"/>
+<text x="587" y="416" font-size="12.5" fill="#B42318" font-weight="800" text-anchor="middle" xml:space="preserve">401</text>
+<text x="630" y="416" font-size="12" fill="#B42318" font-weight="700" text-anchor="start" xml:space="preserve">Invalid refresh token</text>
+<path d="M214,331.0 L240,331.0 L240,443 L262,443" fill="none" stroke="#475569" stroke-width="1.7" marker-end="url(#ah-gray)" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="272" y="448" font-size="12" fill="#0F172A" font-weight="400" text-anchor="start" xml:space="preserve">변조</text>
+<rect x="560" y="430" width="54" height="26" rx="6" fill="#FEF3F2" stroke="#FECDCA" stroke-width="1.1"/>
+<text x="587" y="448" font-size="12.5" fill="#B42318" font-weight="800" text-anchor="middle" xml:space="preserve">401</text>
+<text x="630" y="448" font-size="12" fill="#B42318" font-weight="700" text-anchor="start" xml:space="preserve">Invalid token</text>
+<rect x="10" y="480" width="200" height="46" rx="10" fill="#F5F3FF" stroke="#DDD6FE" stroke-width="1.3"/>
+<text x="110" y="500.0" font-size="13.5" fill="#7C3AED" font-weight="800" text-anchor="middle" xml:space="preserve">POST /logout</text>
+<text x="110" y="519.0" font-size="10.5" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">logout()</text>
+<path d="M214,503.0 L240,503.0 L240,493 L262,493" fill="none" stroke="#475569" stroke-width="1.7" marker-end="url(#ah-gray)" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="272" y="498" font-size="12" fill="#0F172A" font-weight="400" text-anchor="start" xml:space="preserve">refresh로 요청</text>
+<rect x="560" y="480" width="54" height="26" rx="6" fill="#ECFDF3" stroke="#ABEFC6" stroke-width="1.1"/>
+<text x="587" y="498" font-size="12.5" fill="#067647" font-weight="800" text-anchor="middle" xml:space="preserve">200</text>
+<text x="630" y="498" font-size="12" fill="#067647" font-weight="700" text-anchor="start" xml:space="preserve">{"message":"logged out"}</text></svg><ul class="notes"><li>401 응답에는 모두 <code>WWW-Authenticate: Bearer</code> 헤더가 붙습니다 (<code>unauthorized()</code> 함수)</li><li><code>POST /logout</code>도 <code>decode_token(…, "refresh")</code>을 거치므로 access를 넣거나 만료·변조된 토큰이면 같은 401이 납니다</li></ul></section><section class="card" id="s9"><h2><span class="n">11</span>refresh token은 어디에 보관할까?<span class="chip p" style="margin-left:auto;font-weight:700">개념.md 8장</span></h2><p class="lead">이 실습은 흐름을 눈으로 보기 위해 JSON 본문을 씁니다. <code>/refresh</code>의 검사 로직은 두 방식이 똑같고, <b>전달 방법만</b> 다릅니다.</p><svg viewBox="0 0 1100 400" role="img" xmlns="http://www.w3.org/2000/svg"><defs><marker id="ah-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563EB"/></marker><marker id="ah-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7C3AED"/></marker><marker id="ah-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#B42318"/></marker><marker id="ah-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#067647"/></marker></defs><rect x="10" y="13" width="530" height="380" rx="12" fill="#1E293B" opacity="0.05"/>
+<rect x="10" y="10" width="530" height="380" rx="12" fill="#fff" stroke="#BFDBFE" stroke-width="1.4"/>
+<rect x="10" y="10" width="530" height="38" rx="12" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.4"/>
+<rect x="11" y="36" width="528" height="12" rx="0" fill="#EFF6FF" stroke="#EFF6FF" stroke-width="0"/>
+<text x="28" y="35" font-size="13.5" fill="#2563EB" font-weight="800" text-anchor="start" xml:space="preserve">JSON 본문 방식 (이 실습)</text>
+<rect x="30" y="60" width="140" height="30" rx="8" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.1"/>
+<text x="100" y="80" font-size="12" fill="#475569" font-weight="800" text-anchor="middle" xml:space="preserve">앱 / 브라우저</text>
+<line x1="100" y1="90" x2="100" y2="300" stroke="#E2E8F0" stroke-width="1.4" stroke-dasharray="4 5"/>
+<rect x="380" y="60" width="140" height="30" rx="8" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.1"/>
+<text x="450" y="80" font-size="12" fill="#475569" font-weight="800" text-anchor="middle" xml:space="preserve">서버</text>
+<line x1="450" y1="90" x2="450" y2="300" stroke="#E2E8F0" stroke-width="1.4" stroke-dasharray="4 5"/>
+<rect x="560" y="13" width="530" height="380" rx="12" fill="#1E293B" opacity="0.05"/>
+<rect x="560" y="10" width="530" height="380" rx="12" fill="#fff" stroke="#DDD6FE" stroke-width="1.4"/>
+<rect x="560" y="10" width="530" height="38" rx="12" fill="#F5F3FF" stroke="#DDD6FE" stroke-width="1.4"/>
+<rect x="561" y="36" width="528" height="12" rx="0" fill="#F5F3FF" stroke="#F5F3FF" stroke-width="0"/>
+<text x="578" y="35" font-size="13.5" fill="#7C3AED" font-weight="800" text-anchor="start" xml:space="preserve">HttpOnly 쿠키 방식 (웹 실무)</text>
+<rect x="580" y="60" width="140" height="30" rx="8" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.1"/>
+<text x="650" y="80" font-size="12" fill="#475569" font-weight="800" text-anchor="middle" xml:space="preserve">앱 / 브라우저</text>
+<line x1="650" y1="90" x2="650" y2="300" stroke="#E2E8F0" stroke-width="1.4" stroke-dasharray="4 5"/>
+<rect x="930" y="60" width="140" height="30" rx="8" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.1"/>
+<text x="1000" y="80" font-size="12" fill="#475569" font-weight="800" text-anchor="middle" xml:space="preserve">서버</text>
+<line x1="1000" y1="90" x2="1000" y2="300" stroke="#E2E8F0" stroke-width="1.4" stroke-dasharray="4 5"/>
+<path d="M104,118 L444,118" fill="none" stroke="#2563EB" stroke-width="1.7" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="205.9" y="98.5" width="136.2" height="17.5" rx="4" fill="#fff"/>
+<text x="274.0" y="111" font-size="11.5" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">POST /token (form)</text>
+<path d="M446,150 L106,150" fill="none" stroke="#2563EB" stroke-width="1.7" stroke-dasharray="6 5" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="196.4" y="130.5" width="159.2" height="17.5" rx="4" fill="#fff"/>
+<text x="276.0" y="143" font-size="11.5" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">본문 {access, refresh}</text>
+<rect x="30" y="166" width="300" height="26" rx="6" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1"/>
+<text x="40" y="184" font-size="11" fill="#2563EB" font-weight="700" text-anchor="start" xml:space="preserve">앱이 refresh를 직접 보관 (변수·보안 저장소)</text>
+<path d="M104,222 L444,222" fill="none" stroke="#2563EB" stroke-width="1.7" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="133.4" y="202.5" width="281.1" height="17.5" rx="4" fill="#fff"/>
+<text x="274.0" y="215" font-size="11.5" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">POST /refresh 본문 {"refresh_token": …}</text>
+<path d="M446,254 L106,254" fill="none" stroke="#2563EB" stroke-width="1.7" stroke-dasharray="6 5" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="178.0" y="234.5" width="196.0" height="17.5" rx="4" fill="#fff"/>
+<text x="276.0" y="247" font-size="11.5" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">본문 {새 access, 새 refresh}</text>
+<rect x="26" y="312" width="498" height="66" rx="8" fill="#FEF3F2" stroke="#FECDCA" stroke-width="1.1"/>
+<text x="42" y="336" font-size="12" fill="#B42318" font-weight="800" text-anchor="start" xml:space="preserve">⚠ 웹에서 localStorage에 두면</text>
+<text x="42" y="360" font-size="11.5" fill="#0F172A" font-weight="400" text-anchor="start" xml:space="preserve">XSS로 삽입된 스크립트가 읽어 갈 수 있음 → 모바일 앱·학습용에 적합</text>
+<path d="M654,118 L994,118" fill="none" stroke="#7C3AED" stroke-width="1.7" marker-end="url(#ah-purple)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="755.9" y="98.5" width="136.2" height="17.5" rx="4" fill="#fff"/>
+<text x="824.0" y="111" font-size="11.5" fill="#7C3AED" font-weight="700" text-anchor="middle" xml:space="preserve">POST /token (form)</text>
+<path d="M996,150 L656,150" fill="none" stroke="#7C3AED" stroke-width="1.7" stroke-dasharray="6 5" marker-end="url(#ah-purple)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="732.6" y="130.5" width="186.8" height="17.5" rx="4" fill="#fff"/>
+<text x="826.0" y="143" font-size="11.5" fill="#7C3AED" font-weight="700" text-anchor="middle" xml:space="preserve">본문 {access} + Set-Cookie</text>
+<rect x="580" y="166" width="430" height="26" rx="6" fill="#F5F3FF" stroke="#DDD6FE" stroke-width="1"/>
+<text x="590" y="184" font-size="10.5" fill="#7C3AED" font-weight="700" text-anchor="start" xml:space="preserve">refresh_token=…; HttpOnly; Secure; SameSite=Strict; Path=/refresh</text>
+<path d="M654,222 L994,222" fill="none" stroke="#7C3AED" stroke-width="1.7" marker-end="url(#ah-purple)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="717.9" y="202.5" width="212.1" height="17.5" rx="4" fill="#fff"/>
+<text x="824.0" y="215" font-size="11.5" fill="#7C3AED" font-weight="700" text-anchor="middle" xml:space="preserve">POST /refresh  (쿠키 자동 첨부)</text>
+<path d="M996,254 L656,254" fill="none" stroke="#7C3AED" stroke-width="1.7" stroke-dasharray="6 5" marker-end="url(#ah-purple)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="683.1" y="234.5" width="285.7" height="17.5" rx="4" fill="#fff"/>
+<text x="826.0" y="247" font-size="11.5" fill="#7C3AED" font-weight="700" text-anchor="middle" xml:space="preserve">본문 {새 access} + Set-Cookie(새 refresh)</text>
+<text x="590" y="288" font-size="11" fill="#64748B" font-weight="400" text-anchor="start" xml:space="preserve">/me 요청에는 쿠키가 붙지 않음 (Path=/refresh)</text>
+<rect x="576" y="312" width="498" height="66" rx="8" fill="#ECFDF3" stroke="#ABEFC6" stroke-width="1.1"/>
+<text x="592" y="336" font-size="12" text-anchor="start" xml:space="preserve"><tspan fill="#067647" font-weight="800">✓ </tspan><tspan fill="#0F172A" font-weight="700">document.cookie로 읽을 수 없음 → XSS 탈취 불가</tspan></text>
+<text x="592" y="360" font-size="11.5" text-anchor="start" xml:space="preserve"><tspan fill="#B54708" font-weight="800">⚠ </tspan><tspan fill="#0F172A" font-weight="400">자동 첨부되므로 CSRF는 SameSite·Path로 대비</tspan></text></svg><div style="height:14px"></div><table class="cmp"><tr><th></th><th>JSON 응답 본문 (이 실습)</th><th>HttpOnly 쿠키 (웹 실무)</th></tr>
+<tr><th>서버 → 클라이언트</th><td><code>{"access_token", "refresh_token", …}</code></td><td>access는 본문, refresh는 <code>Set-Cookie: refresh_token=…; HttpOnly; Secure; SameSite=Strict; Path=/refresh</code></td></tr>
+<tr><th>클라이언트 → /refresh</th><td>본문 <code>{"refresh_token": "…"}</code></td><td>브라우저가 쿠키를 자동으로 붙임 (본문 비움)</td></tr>
+<tr><th>보관 위치</th><td>앱 메모리 · 모바일 보안 저장소</td><td>브라우저 쿠키 (자바스크립트로 읽을 수 없음)</td></tr>
+<tr><th>XSS (스크립트 삽입)</th><td>localStorage에 두면 탈취 가능 ⚠</td><td>읽을 수 없어 안전 ✓</td></tr>
+<tr><th>CSRF (요청 위조)</th><td>해당 없음 ✓</td><td>SameSite · Path 제한으로 대비 필요 ⚠</td></tr>
+<tr><th>잘 맞는 곳</th><td>모바일 앱 · Postman 학습</td><td>브라우저 웹 서비스</td></tr></table><ul class="notes"><li>access token은 localStorage 대신 앱 메모리(변수)에 두고, 새로고침하면 <code>/refresh</code>로 다시 받는 것이 일반적</li><li>로컬 개발(http)에서는 <code>secure=False</code>로 해야 쿠키가 저장됩니다</li></ul></section><section class="card" id="check"><h2><span class="n">12</span>실무 체크리스트 — 토큰 수명주기 순서로<span class="chip p" style="margin-left:auto;font-weight:700">개념.md 9장</span></h2><p class="lead">발급부터 폐기까지 순서대로 묶었습니다. 이 실습은 ①~④를 구현하고, ⑤는 클라이언트(앱·웹)가 할 일입니다.</p><svg viewBox="0 0 1100 272" role="img" xmlns="http://www.w3.org/2000/svg"><defs><marker id="ah-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563EB"/></marker><marker id="ah-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7C3AED"/></marker><marker id="ah-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#B42318"/></marker><marker id="ah-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#067647"/></marker></defs><rect x="10" y="13" width="208" height="252" rx="12" fill="#1E293B" opacity="0.05"/>
+<rect x="10" y="10" width="208" height="252" rx="12" fill="#fff" stroke="#BFDBFE" stroke-width="1.4"/>
+<rect x="10" y="10" width="208" height="40" rx="12" fill="#2563EB" stroke="#2563EB" stroke-width="0"/>
+<rect x="10" y="38" width="208" height="12" rx="0" fill="#2563EB" stroke="#2563EB" stroke-width="0"/>
+<text x="114.0" y="36" font-size="14" fill="#fff" font-weight="800" text-anchor="middle" xml:space="preserve">① 발급</text>
+<rect x="24" y="63" width="15" height="15" rx="3" fill="#fff" stroke="#2563EB" stroke-width="1.5"/>
+<text x="31.5" y="75" font-size="11" fill="#2563EB" font-weight="800" text-anchor="middle" xml:space="preserve">✓</text>
+<text x="48" y="76" font-size="11.5" fill="#0F172A" font-weight="700" text-anchor="start" xml:space="preserve">access 5~30분</text>
+<text x="48" y="95" font-size="11.5" fill="#64748B" font-weight="400" text-anchor="start" xml:space="preserve">refresh 7~30일</text>
+<rect x="24" y="127" width="15" height="15" rx="3" fill="#fff" stroke="#2563EB" stroke-width="1.5"/>
+<text x="31.5" y="139" font-size="11" fill="#2563EB" font-weight="800" text-anchor="middle" xml:space="preserve">✓</text>
+<text x="48" y="140" font-size="11.5" fill="#0F172A" font-weight="700" text-anchor="start" xml:space="preserve">type 클레임 넣기</text>
+<text x="48" y="159" font-size="11.5" fill="#64748B" font-weight="400" text-anchor="start" xml:space="preserve">(서로 바꿔 쓰기 방지)</text>
+<rect x="24" y="191" width="15" height="15" rx="3" fill="#fff" stroke="#2563EB" stroke-width="1.5"/>
+<text x="31.5" y="203" font-size="11" fill="#2563EB" font-weight="800" text-anchor="middle" xml:space="preserve">✓</text>
+<text x="48" y="204" font-size="11.5" fill="#0F172A" font-weight="700" text-anchor="start" xml:space="preserve">refresh에 jti · family</text>
+<path d="M219,30 L227,30" fill="none" stroke="#475569" stroke-width="1.7" marker-end="url(#ah-gray)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="228" y="13" width="208" height="252" rx="12" fill="#1E293B" opacity="0.05"/>
+<rect x="228" y="10" width="208" height="252" rx="12" fill="#fff" stroke="#DDD6FE" stroke-width="1.4"/>
+<rect x="228" y="10" width="208" height="40" rx="12" fill="#7C3AED" stroke="#7C3AED" stroke-width="0"/>
+<rect x="228" y="38" width="208" height="12" rx="0" fill="#7C3AED" stroke="#7C3AED" stroke-width="0"/>
+<text x="332.0" y="36" font-size="14" fill="#fff" font-weight="800" text-anchor="middle" xml:space="preserve">② 저장</text>
+<rect x="242" y="63" width="15" height="15" rx="3" fill="#fff" stroke="#7C3AED" stroke-width="1.5"/>
+<text x="249.5" y="75" font-size="11" fill="#7C3AED" font-weight="800" text-anchor="middle" xml:space="preserve">✓</text>
+<text x="266" y="76" font-size="11.5" fill="#0F172A" font-weight="700" text-anchor="start" xml:space="preserve">refresh는 서버에 저장</text>
+<text x="266" y="95" font-size="11.5" fill="#64748B" font-weight="400" text-anchor="start" xml:space="preserve">(DB 테이블 · Redis)</text>
+<rect x="242" y="127" width="15" height="15" rx="3" fill="#fff" stroke="#7C3AED" stroke-width="1.5"/>
+<text x="249.5" y="139" font-size="11" fill="#7C3AED" font-weight="800" text-anchor="middle" xml:space="preserve">✓</text>
+<text x="266" y="140" font-size="11.5" fill="#0F172A" font-weight="700" text-anchor="start" xml:space="preserve">(선택) 원문 대신</text>
+<text x="266" y="159" font-size="11.5" fill="#64748B" font-weight="400" text-anchor="start" xml:space="preserve">토큰 해시를 저장</text>
+<rect x="242" y="191" width="15" height="15" rx="3" fill="#fff" stroke="#7C3AED" stroke-width="1.5"/>
+<text x="249.5" y="203" font-size="11" fill="#7C3AED" font-weight="800" text-anchor="middle" xml:space="preserve">✓</text>
+<text x="266" y="204" font-size="11.5" fill="#0F172A" font-weight="700" text-anchor="start" xml:space="preserve">dict 저장소는</text>
+<text x="266" y="223" font-size="11.5" fill="#64748B" font-weight="400" text-anchor="start" xml:space="preserve">재시작하면 사라짐</text>
+<path d="M437,30 L445,30" fill="none" stroke="#475569" stroke-width="1.7" marker-end="url(#ah-gray)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="446" y="13" width="208" height="252" rx="12" fill="#1E293B" opacity="0.05"/>
+<rect x="446" y="10" width="208" height="252" rx="12" fill="#fff" stroke="#DDD6FE" stroke-width="1.4"/>
+<rect x="446" y="10" width="208" height="40" rx="12" fill="#7C3AED" stroke="#7C3AED" stroke-width="0"/>
+<rect x="446" y="38" width="208" height="12" rx="0" fill="#7C3AED" stroke="#7C3AED" stroke-width="0"/>
+<text x="550.0" y="36" font-size="14" fill="#fff" font-weight="800" text-anchor="middle" xml:space="preserve">③ 재발급</text>
+<rect x="460" y="63" width="15" height="15" rx="3" fill="#fff" stroke="#7C3AED" stroke-width="1.5"/>
+<text x="467.5" y="75" font-size="11" fill="#7C3AED" font-weight="800" text-anchor="middle" xml:space="preserve">✓</text>
+<text x="484" y="76" font-size="11.5" fill="#0F172A" font-weight="700" text-anchor="start" xml:space="preserve">회전: 쓴 refresh 폐기</text>
+<text x="484" y="95" font-size="11.5" fill="#64748B" font-weight="400" text-anchor="start" xml:space="preserve">+ 새 refresh 발급</text>
+<rect x="460" y="127" width="15" height="15" rx="3" fill="#fff" stroke="#7C3AED" stroke-width="1.5"/>
+<text x="467.5" y="139" font-size="11" fill="#7C3AED" font-weight="800" text-anchor="middle" xml:space="preserve">✓</text>
+<text x="484" y="140" font-size="11.5" fill="#0F172A" font-weight="700" text-anchor="start" xml:space="preserve">같은 family 유지</text>
+<rect x="460" y="172" width="15" height="15" rx="3" fill="#fff" stroke="#7C3AED" stroke-width="1.5"/>
+<text x="467.5" y="184" font-size="11" fill="#7C3AED" font-weight="800" text-anchor="middle" xml:space="preserve">✓</text>
+<text x="484" y="185" font-size="11.5" fill="#0F172A" font-weight="700" text-anchor="start" xml:space="preserve">재사용 감지 →</text>
+<text x="484" y="204" font-size="11.5" fill="#64748B" font-weight="400" text-anchor="start" xml:space="preserve">family 전체 폐기</text>
+<path d="M655,30 L663,30" fill="none" stroke="#475569" stroke-width="1.7" marker-end="url(#ah-gray)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="664" y="13" width="208" height="252" rx="12" fill="#1E293B" opacity="0.05"/>
+<rect x="664" y="10" width="208" height="252" rx="12" fill="#fff" stroke="#FECDCA" stroke-width="1.4"/>
+<rect x="664" y="10" width="208" height="40" rx="12" fill="#B42318" stroke="#B42318" stroke-width="0"/>
+<rect x="664" y="38" width="208" height="12" rx="0" fill="#B42318" stroke="#B42318" stroke-width="0"/>
+<text x="768.0" y="36" font-size="14" fill="#fff" font-weight="800" text-anchor="middle" xml:space="preserve">④ 폐기</text>
+<rect x="678" y="63" width="15" height="15" rx="3" fill="#fff" stroke="#B42318" stroke-width="1.5"/>
+<text x="685.5" y="75" font-size="11" fill="#B42318" font-weight="800" text-anchor="middle" xml:space="preserve">✓</text>
+<text x="702" y="76" font-size="11.5" fill="#0F172A" font-weight="700" text-anchor="start" xml:space="preserve">로그아웃 →</text>
+<text x="702" y="95" font-size="11.5" fill="#64748B" font-weight="400" text-anchor="start" xml:space="preserve">family 폐기</text>
+<rect x="678" y="127" width="15" height="15" rx="3" fill="#fff" stroke="#B42318" stroke-width="1.5"/>
+<text x="685.5" y="139" font-size="11" fill="#B42318" font-weight="800" text-anchor="middle" xml:space="preserve">✓</text>
+<text x="702" y="140" font-size="11.5" fill="#0F172A" font-weight="700" text-anchor="start" xml:space="preserve">비밀번호 변경 · 정지 →</text>
+<text x="702" y="159" font-size="11.5" fill="#64748B" font-weight="400" text-anchor="start" xml:space="preserve">그 사용자 refresh 전부</text>
+<rect x="678" y="191" width="15" height="15" rx="3" fill="#fff" stroke="#B42318" stroke-width="1.5"/>
+<text x="685.5" y="203" font-size="11" fill="#B42318" font-weight="800" text-anchor="middle" xml:space="preserve">✓</text>
+<text x="702" y="204" font-size="11.5" fill="#0F172A" font-weight="700" text-anchor="start" xml:space="preserve">access는 짧게</text>
+<text x="702" y="223" font-size="11.5" fill="#64748B" font-weight="400" text-anchor="start" xml:space="preserve">(즉시 차단은 blacklist)</text>
+<path d="M873,30 L881,30" fill="none" stroke="#475569" stroke-width="1.7" marker-end="url(#ah-gray)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="882" y="13" width="208" height="252" rx="12" fill="#1E293B" opacity="0.05"/>
+<rect x="882" y="10" width="208" height="252" rx="12" fill="#fff" stroke="#ABEFC6" stroke-width="1.4"/>
+<rect x="882" y="10" width="208" height="40" rx="12" fill="#067647" stroke="#067647" stroke-width="0"/>
+<rect x="882" y="38" width="208" height="12" rx="0" fill="#067647" stroke="#067647" stroke-width="0"/>
+<text x="986.0" y="36" font-size="14" fill="#fff" font-weight="800" text-anchor="middle" xml:space="preserve">⑤ 클라이언트</text>
+<rect x="896" y="63" width="15" height="15" rx="3" fill="#fff" stroke="#067647" stroke-width="1.5"/>
+<text x="903.5" y="75" font-size="11" fill="#067647" font-weight="800" text-anchor="middle" xml:space="preserve">✓</text>
+<text x="920" y="76" font-size="11.5" fill="#0F172A" font-weight="700" text-anchor="start" xml:space="preserve">웹: refresh는</text>
+<text x="920" y="95" font-size="11.5" fill="#64748B" font-weight="400" text-anchor="start" xml:space="preserve">HttpOnly·Secure 쿠키</text>
+<rect x="896" y="127" width="15" height="15" rx="3" fill="#fff" stroke="#067647" stroke-width="1.5"/>
+<text x="903.5" y="139" font-size="11" fill="#067647" font-weight="800" text-anchor="middle" xml:space="preserve">✓</text>
+<text x="920" y="140" font-size="11.5" fill="#0F172A" font-weight="700" text-anchor="start" xml:space="preserve">access는 메모리에</text>
+<text x="920" y="159" font-size="11.5" fill="#64748B" font-weight="400" text-anchor="start" xml:space="preserve">(localStorage X)</text>
+<rect x="896" y="191" width="15" height="15" rx="3" fill="#fff" stroke="#067647" stroke-width="1.5"/>
+<text x="903.5" y="203" font-size="11" fill="#067647" font-weight="800" text-anchor="middle" xml:space="preserve">✓</text>
+<text x="920" y="204" font-size="11.5" fill="#0F172A" font-weight="700" text-anchor="start" xml:space="preserve">401 expired →</text>
+<text x="920" y="223" font-size="11.5" fill="#64748B" font-weight="400" text-anchor="start" xml:space="preserve">/refresh 후 재요청</text></svg></section><section class="card" id="pm"><h2><span class="n">13</span>Postman 검증 순서 — 요청과 변수 변화<span class="chip p" style="margin-left:auto;font-weight:700">개념.md 10장</span></h2><p class="lead">개념.md 10장의 ①~⑧ 요청입니다. 각 칸 아래는 요청 뒤 <b>컬렉션 변수</b>에 들어 있는 토큰입니다 (A=access, R=refresh).</p><svg viewBox="0 0 1100 442" role="img" xmlns="http://www.w3.org/2000/svg"><defs><marker id="ah-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563EB"/></marker><marker id="ah-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7C3AED"/></marker><marker id="ah-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#B42318"/></marker><marker id="ah-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#067647"/></marker></defs><rect x="10" y="13" width="258" height="190" rx="12" fill="#1E293B" opacity="0.05"/>
+<rect x="10" y="10" width="258" height="190" rx="12" fill="#fff" stroke="#E2E8F0" stroke-width="1.3"/>
+<circle cx="34" cy="34" r="13" fill="#2563EB"/>
+<text x="34" y="38.32" font-size="12" fill="#fff" font-weight="800" text-anchor="middle" xml:space="preserve">①</text>
+<text x="56" y="39" font-size="13" fill="#0F172A" font-weight="800" text-anchor="start" xml:space="preserve">로그인</text>
+<text x="24" y="70" font-size="12" fill="#2563EB" font-weight="700" text-anchor="start" xml:space="preserve">POST /token</text>
+<text x="24" y="92" font-size="11" fill="#64748B" font-weight="400" text-anchor="start" xml:space="preserve">form: alice / password</text>
+<rect x="24" y="104" width="230" height="28" rx="6" fill="#ECFDF3" stroke="#ABEFC6" stroke-width="1.1"/>
+<text x="34" y="123" font-size="11.5" text-anchor="start" xml:space="preserve"><tspan fill="#067647" font-weight="800">200  </tspan><tspan fill="#067647" font-weight="700">토큰 쌍 저장</tspan></text>
+<rect x="24" y="144" width="230" height="44" rx="6" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+<text x="34" y="161" font-size="10" fill="#64748B" font-weight="700" text-anchor="start" xml:space="preserve">컬렉션 변수</text>
+<text x="34" y="180" font-size="11" text-anchor="start" xml:space="preserve"><tspan fill="#64748B" font-weight="400">access </tspan><tspan fill="#2563EB" font-weight="800">A1</tspan><tspan fill="#64748B" font-weight="400">  refresh </tspan><tspan fill="#7C3AED" font-weight="800">R1</tspan><tspan fill="#64748B" font-weight="400">  old </tspan><tspan fill="#475569" font-weight="800">—</tspan></text>
+<path d="M270,34 L282,34" fill="none" stroke="#475569" stroke-width="1.7" marker-end="url(#ah-gray)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="284" y="13" width="258" height="190" rx="12" fill="#1E293B" opacity="0.05"/>
+<rect x="284" y="10" width="258" height="190" rx="12" fill="#fff" stroke="#E2E8F0" stroke-width="1.3"/>
+<circle cx="308" cy="34" r="13" fill="#2563EB"/>
+<text x="308" y="38.32" font-size="12" fill="#fff" font-weight="800" text-anchor="middle" xml:space="preserve">②</text>
+<text x="330" y="39" font-size="13" fill="#0F172A" font-weight="800" text-anchor="start" xml:space="preserve">내 정보</text>
+<text x="298" y="70" font-size="12" fill="#2563EB" font-weight="700" text-anchor="start" xml:space="preserve">GET /me</text>
+<text x="298" y="92" font-size="11" fill="#64748B" font-weight="400" text-anchor="start" xml:space="preserve">Bearer {{access}}</text>
+<rect x="298" y="104" width="230" height="28" rx="6" fill="#ECFDF3" stroke="#ABEFC6" stroke-width="1.1"/>
+<text x="308" y="123" font-size="11.5" text-anchor="start" xml:space="preserve"><tspan fill="#067647" font-weight="800">200  </tspan><tspan fill="#067647" font-weight="700">alice</tspan></text>
+<rect x="298" y="144" width="230" height="44" rx="6" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+<text x="308" y="161" font-size="10" fill="#64748B" font-weight="700" text-anchor="start" xml:space="preserve">컬렉션 변수</text>
+<text x="308" y="180" font-size="11" text-anchor="start" xml:space="preserve"><tspan fill="#64748B" font-weight="400">access </tspan><tspan fill="#2563EB" font-weight="800">A1</tspan><tspan fill="#64748B" font-weight="400">  refresh </tspan><tspan fill="#7C3AED" font-weight="800">R1</tspan><tspan fill="#64748B" font-weight="400">  old </tspan><tspan fill="#475569" font-weight="800">—</tspan></text>
+<path d="M544,34 L556,34" fill="none" stroke="#475569" stroke-width="1.7" marker-end="url(#ah-gray)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="558" y="13" width="258" height="190" rx="12" fill="#1E293B" opacity="0.05"/>
+<rect x="558" y="10" width="258" height="190" rx="12" fill="#fff" stroke="#FECDCA" stroke-width="1.3"/>
+<circle cx="582" cy="34" r="13" fill="#B42318"/>
+<text x="582" y="38.32" font-size="12" fill="#fff" font-weight="800" text-anchor="middle" xml:space="preserve">③</text>
+<text x="604" y="39" font-size="13" fill="#0F172A" font-weight="800" text-anchor="start" xml:space="preserve">refresh로 API</text>
+<text x="572" y="70" font-size="12" fill="#2563EB" font-weight="700" text-anchor="start" xml:space="preserve">GET /me</text>
+<text x="572" y="92" font-size="11" fill="#64748B" font-weight="400" text-anchor="start" xml:space="preserve">Bearer {{refresh}}</text>
+<rect x="572" y="104" width="230" height="28" rx="6" fill="#FEF3F2" stroke="#FECDCA" stroke-width="1.1"/>
+<text x="582" y="123" font-size="11.5" text-anchor="start" xml:space="preserve"><tspan fill="#B42318" font-weight="800">401  </tspan><tspan fill="#B42318" font-weight="700">Invalid token type</tspan></text>
+<rect x="572" y="144" width="230" height="44" rx="6" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+<text x="582" y="161" font-size="10" fill="#64748B" font-weight="700" text-anchor="start" xml:space="preserve">컬렉션 변수</text>
+<text x="582" y="180" font-size="11" text-anchor="start" xml:space="preserve"><tspan fill="#64748B" font-weight="400">access </tspan><tspan fill="#2563EB" font-weight="800">A1</tspan><tspan fill="#64748B" font-weight="400">  refresh </tspan><tspan fill="#7C3AED" font-weight="800">R1</tspan><tspan fill="#64748B" font-weight="400">  old </tspan><tspan fill="#475569" font-weight="800">—</tspan></text>
+<path d="M818,34 L830,34" fill="none" stroke="#475569" stroke-width="1.7" marker-end="url(#ah-gray)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="832" y="13" width="258" height="190" rx="12" fill="#1E293B" opacity="0.05"/>
+<rect x="832" y="10" width="258" height="190" rx="12" fill="#fff" stroke="#E2E8F0" stroke-width="1.3"/>
+<circle cx="856" cy="34" r="13" fill="#7C3AED"/>
+<text x="856" y="38.32" font-size="12" fill="#fff" font-weight="800" text-anchor="middle" xml:space="preserve">④</text>
+<text x="878" y="39" font-size="13" fill="#0F172A" font-weight="800" text-anchor="start" xml:space="preserve">재발급</text>
+<text x="846" y="70" font-size="12" fill="#7C3AED" font-weight="700" text-anchor="start" xml:space="preserve">POST /refresh</text>
+<text x="846" y="92" font-size="11" fill="#64748B" font-weight="400" text-anchor="start" xml:space="preserve">{"refresh_token":"{{refresh}}"}</text>
+<rect x="846" y="104" width="230" height="28" rx="6" fill="#ECFDF3" stroke="#ABEFC6" stroke-width="1.1"/>
+<text x="856" y="123" font-size="11.5" text-anchor="start" xml:space="preserve"><tspan fill="#067647" font-weight="800">200  </tspan><tspan fill="#067647" font-weight="700">새 쌍 · 회전</tspan></text>
+<rect x="846" y="144" width="230" height="44" rx="6" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+<text x="856" y="161" font-size="10" fill="#64748B" font-weight="700" text-anchor="start" xml:space="preserve">컬렉션 변수</text>
+<text x="856" y="180" font-size="11" text-anchor="start" xml:space="preserve"><tspan fill="#64748B" font-weight="400">access </tspan><tspan fill="#2563EB" font-weight="800">A2</tspan><tspan fill="#64748B" font-weight="400">  refresh </tspan><tspan fill="#7C3AED" font-weight="800">R2</tspan><tspan fill="#64748B" font-weight="400">  old </tspan><tspan fill="#475569" font-weight="800">R1</tspan></text>
+<rect x="10" y="223" width="258" height="190" rx="12" fill="#1E293B" opacity="0.05"/>
+<rect x="10" y="220" width="258" height="190" rx="12" fill="#fff" stroke="#FECDCA" stroke-width="1.3"/>
+<circle cx="34" cy="244" r="13" fill="#B42318"/>
+<text x="34" y="248.32" font-size="12" fill="#fff" font-weight="800" text-anchor="middle" xml:space="preserve">⑤</text>
+<text x="56" y="249" font-size="13" fill="#0F172A" font-weight="800" text-anchor="start" xml:space="preserve">재사용 공격 흉내</text>
+<text x="24" y="280" font-size="12" fill="#7C3AED" font-weight="700" text-anchor="start" xml:space="preserve">POST /refresh</text>
+<text x="24" y="302" font-size="11" fill="#64748B" font-weight="400" text-anchor="start" xml:space="preserve">{{old_refresh}} = R1</text>
+<rect x="24" y="314" width="230" height="28" rx="6" fill="#FEF3F2" stroke="#FECDCA" stroke-width="1.1"/>
+<text x="34" y="333" font-size="11.5" text-anchor="start" xml:space="preserve"><tspan fill="#B42318" font-weight="800">401  </tspan><tspan fill="#B42318" font-weight="700">reuse detected</tspan></text>
+<rect x="24" y="354" width="230" height="44" rx="6" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+<text x="34" y="371" font-size="10" fill="#64748B" font-weight="700" text-anchor="start" xml:space="preserve">컬렉션 변수</text>
+<text x="34" y="390" font-size="11" text-anchor="start" xml:space="preserve"><tspan fill="#64748B" font-weight="400">access </tspan><tspan fill="#2563EB" font-weight="800">A2</tspan><tspan fill="#64748B" font-weight="400">  refresh </tspan><tspan fill="#7C3AED" font-weight="800">R2</tspan><tspan fill="#64748B" font-weight="400">  old </tspan><tspan fill="#475569" font-weight="800">R1</tspan></text>
+<path d="M270,244 L282,244" fill="none" stroke="#475569" stroke-width="1.7" marker-end="url(#ah-gray)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="284" y="223" width="258" height="190" rx="12" fill="#1E293B" opacity="0.05"/>
+<rect x="284" y="220" width="258" height="190" rx="12" fill="#fff" stroke="#FECDCA" stroke-width="1.3"/>
+<circle cx="308" cy="244" r="13" fill="#B42318"/>
+<text x="308" y="248.32" font-size="12" fill="#fff" font-weight="800" text-anchor="middle" xml:space="preserve">⑥</text>
+<text x="330" y="249" font-size="13" fill="#0F172A" font-weight="800" text-anchor="start" xml:space="preserve">최신 토큰</text>
+<text x="298" y="280" font-size="12" fill="#7C3AED" font-weight="700" text-anchor="start" xml:space="preserve">④ 다시 Send</text>
+<text x="298" y="302" font-size="11" fill="#64748B" font-weight="400" text-anchor="start" xml:space="preserve">{{refresh}} = R2</text>
+<rect x="298" y="314" width="230" height="28" rx="6" fill="#FEF3F2" stroke="#FECDCA" stroke-width="1.1"/>
+<text x="308" y="333" font-size="11.5" text-anchor="start" xml:space="preserve"><tspan fill="#B42318" font-weight="800">401  </tspan><tspan fill="#B42318" font-weight="700">Refresh token revoked</tspan></text>
+<rect x="298" y="354" width="230" height="44" rx="6" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+<text x="308" y="371" font-size="10" fill="#64748B" font-weight="700" text-anchor="start" xml:space="preserve">컬렉션 변수</text>
+<text x="308" y="390" font-size="11" text-anchor="start" xml:space="preserve"><tspan fill="#64748B" font-weight="400">access </tspan><tspan fill="#2563EB" font-weight="800">A2</tspan><tspan fill="#64748B" font-weight="400">  refresh </tspan><tspan fill="#7C3AED" font-weight="800">R2</tspan><tspan fill="#64748B" font-weight="400">  old </tspan><tspan fill="#475569" font-weight="800">R1</tspan></text>
+<path d="M544,244 L556,244" fill="none" stroke="#475569" stroke-width="1.7" marker-end="url(#ah-gray)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="558" y="223" width="258" height="190" rx="12" fill="#1E293B" opacity="0.05"/>
+<rect x="558" y="220" width="258" height="190" rx="12" fill="#fff" stroke="#E2E8F0" stroke-width="1.3"/>
+<circle cx="582" cy="244" r="13" fill="#7C3AED"/>
+<text x="582" y="248.32" font-size="12" fill="#fff" font-weight="800" text-anchor="middle" xml:space="preserve">⑦</text>
+<text x="604" y="249" font-size="13" fill="#0F172A" font-weight="800" text-anchor="start" xml:space="preserve">재로그인 → 로그아웃</text>
+<text x="572" y="280" font-size="12" fill="#7C3AED" font-weight="700" text-anchor="start" xml:space="preserve">① Send → POST /logout</text>
+<text x="572" y="302" font-size="11" fill="#64748B" font-weight="400" text-anchor="start" xml:space="preserve">{{refresh}} = R3</text>
+<rect x="572" y="314" width="230" height="28" rx="6" fill="#ECFDF3" stroke="#ABEFC6" stroke-width="1.1"/>
+<text x="582" y="333" font-size="11.5" text-anchor="start" xml:space="preserve"><tspan fill="#067647" font-weight="800">200  </tspan><tspan fill="#067647" font-weight="700">logged out</tspan></text>
+<rect x="572" y="354" width="230" height="44" rx="6" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+<text x="582" y="371" font-size="10" fill="#64748B" font-weight="700" text-anchor="start" xml:space="preserve">컬렉션 변수</text>
+<text x="582" y="390" font-size="11" text-anchor="start" xml:space="preserve"><tspan fill="#64748B" font-weight="400">access </tspan><tspan fill="#2563EB" font-weight="800">A3</tspan><tspan fill="#64748B" font-weight="400">  refresh </tspan><tspan fill="#7C3AED" font-weight="800">R3</tspan><tspan fill="#64748B" font-weight="400">  old </tspan><tspan fill="#475569" font-weight="800">R1</tspan></text>
+<path d="M818,244 L830,244" fill="none" stroke="#475569" stroke-width="1.7" marker-end="url(#ah-gray)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="832" y="223" width="258" height="190" rx="12" fill="#1E293B" opacity="0.05"/>
+<rect x="832" y="220" width="258" height="190" rx="12" fill="#fff" stroke="#FECDCA" stroke-width="1.3"/>
+<circle cx="856" cy="244" r="13" fill="#B42318"/>
+<text x="856" y="248.32" font-size="12" fill="#fff" font-weight="800" text-anchor="middle" xml:space="preserve">⑧</text>
+<text x="878" y="249" font-size="13" fill="#0F172A" font-weight="800" text-anchor="start" xml:space="preserve">로그아웃 후</text>
+<text x="846" y="280" font-size="12" fill="#7C3AED" font-weight="700" text-anchor="start" xml:space="preserve">④ Send  /  ② Send</text>
+<text x="846" y="302" font-size="11" fill="#64748B" font-weight="400" text-anchor="start" xml:space="preserve">R3  /  A3</text>
+<rect x="846" y="314" width="230" height="28" rx="6" fill="#FFFBEB" stroke="#FDE68A" stroke-width="1.1"/>
+<text x="856" y="333" font-size="11.5" text-anchor="start" xml:space="preserve"><tspan fill="#B54708" font-weight="800">401·200  </tspan><tspan fill="#B54708" font-weight="700">revoked / access 유효</tspan></text>
+<rect x="846" y="354" width="230" height="44" rx="6" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+<text x="856" y="371" font-size="10" fill="#64748B" font-weight="700" text-anchor="start" xml:space="preserve">컬렉션 변수</text>
+<text x="856" y="390" font-size="11" text-anchor="start" xml:space="preserve"><tspan fill="#64748B" font-weight="400">access </tspan><tspan fill="#2563EB" font-weight="800">A3</tspan><tspan fill="#64748B" font-weight="400">  refresh </tspan><tspan fill="#7C3AED" font-weight="800">R3</tspan><tspan fill="#64748B" font-weight="400">  old </tspan><tspan fill="#475569" font-weight="800">R1</tspan></text>
+<text x="10" y="434" font-size="11.5" fill="#64748B" font-weight="400" text-anchor="start" xml:space="preserve">④의 Post-response 스크립트가 200일 때만 old_refresh ← refresh, refresh ← 새 값으로 바꿈 (⑥·⑧처럼 401이면 그대로)</text></svg><ul class="notes"><li>실행: <code>cd step_auth\07_refresh_token</code> → <code>uvicorn main:app --reload</code> (완성 코드는 <code>_solution</code> 폴더)</li><li>access 만료까지 보려면 <code>ACCESS_TOKEN_EXPIRE = timedelta(seconds=20)</code> → 20초 뒤 ② → <code>Token has expired</code> → ④ → ② 다시 200</li></ul></section>
+<section class="card" id="todo"><h2><span class="n">✓</span>main.py TODO와 그림 연결</h2><p class="lead">그림의 각 부분이 학생용 main.py의 어느 TODO인지 표시했습니다.</p><div class="todo"><div><b>TODO 1</b> create_access_token → 그림 5</div><div><b>TODO 2</b> create_refresh_token (jti · family 저장) → 그림 5</div><div><b>TODO 3</b> issue_tokens → 그림 3 ①</div><div><b>TODO 4</b> decode_token → 그림 6 · 그림 7 ①②</div><div><b>TODO 5</b> revoke_family → 그림 8 ③ · 그림 9</div><div><b>TODO 6</b> POST /refresh ★ → 그림 7 · 그림 8</div><div><b>TODO 7</b> POST /logout → 그림 9</div><div><b>TODO 8</b> GET /me → 그림 3 ②⑤</div></div></section>
+<div class="pager"><a href="04_jwt_api.html">← 04 JWT 로그인 API</a><a href="index.html">목차</a><a href="06_session.html">06 세션 로그인 →</a></div>
+<footer>step_auth/07_refresh_token · FastAPI 0.162.5 · PyJWT 2.15.1 기준</footer>
+</div></body></html>
