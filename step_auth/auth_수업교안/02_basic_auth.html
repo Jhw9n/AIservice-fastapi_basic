@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>02 HTTP Basic 인증 — 동작 원리</title><style>
+:root{--blue:#2563EB;--blue-l:#EFF6FF;--blue-b:#BFDBFE;--pur:#7C3AED;--pur-l:#F5F3FF;--pur-b:#DDD6FE;--ink:#0F172A;--muted:#64748B;--line:#E2E8F0;--panel:#F8FAFC;--red:#B42318}
+*{box-sizing:border-box}
+html,body{margin:0;background:#fff;color:var(--ink)}
+body{font-family:'D2Coding','JetBrains Mono','Cascadia Code',Consolas,'Malgun Gothic','Apple SD Gothic Neo',monospace;line-height:1.6}
+.bar{height:5px;background:linear-gradient(90deg,var(--blue),var(--pur))}
+.wrap{max-width:1180px;margin:0 auto;padding:28px 24px 48px}
+header .top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.badge{background:var(--pur);color:#fff;border-radius:999px;padding:3px 12px;font-size:13px;font-weight:700}
+h1{font-size:26px;margin:0;letter-spacing:-.3px}
+.sub{color:var(--muted);margin:8px 0 14px;font-size:14px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+.chip{border:1px solid var(--blue-b);background:var(--blue-l);color:var(--blue);border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700}
+.chip.p{border-color:var(--pur-b);background:var(--pur-l);color:var(--pur)}
+nav.toc{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0 6px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+nav.toc a{color:var(--ink);text-decoration:none;font-size:13px;padding:4px 10px;border-radius:8px;background:#fff;border:1px solid var(--line)}
+nav.toc a:hover{border-color:var(--blue);color:var(--blue)}
+section.card{border:1px solid var(--line);border-radius:14px;padding:18px 18px 12px;margin:20px 0;box-shadow:0 4px 14px rgba(15,23,42,.04)}
+section.card h2{font-size:18px;margin:0 0 4px;display:flex;align-items:center;gap:8px}
+section.card h2 .n{background:var(--blue);color:#fff;border-radius:8px;padding:0 8px;font-size:14px}
+.lead{color:#334155;margin:4px 0 12px;font-size:14px}
+svg{width:100%;height:auto;display:block;font-family:inherit}
+ul.notes{margin:10px 0 4px;padding-left:20px;font-size:13.5px;color:#334155}
+ul.notes li{margin:3px 0}
+code{background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:0 5px;font-size:.92em}
+.todo{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px;margin-top:6px}
+.todo div{border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px;background:#fff}
+.todo b{color:var(--pur)}
+footer{margin-top:28px;color:var(--muted);font-size:12px;border-top:1px solid var(--line);padding-top:12px}
+.pager{display:flex;justify-content:space-between;margin-top:14px;font-size:13px}
+.pager a{color:var(--blue);text-decoration:none;font-weight:700}
+table.cmp{width:100%;border-collapse:collapse;font-size:13.5px}
+table.cmp th,table.cmp td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+table.cmp th{background:var(--panel)}
+</style></head>
+<body><div class="bar"></div><div class="wrap">
+<header><div class="top"><span class="badge">인증과 세션 · 02</span><h1>HTTP Basic 인증</h1></div>
+<p class="sub">매 요청마다 Authorization: Basic 헤더로 아이디·비밀번호를 보내는 가장 단순한 인증</p><div class="chips"><span class="chip">02_basic_auth/main.py</span><span class="chip p">pytest 7개</span><span class="chip">HTTPBasic</span><span class="chip p">Depends</span></div></header>
+<nav class="toc"><a href="#s1">1. 요청 흐름 (시퀀스)</a><a href="#s2">2. 의존성 체인</a><a href="#s3">3. 응답 결정 흐름</a></nav>
+<section class="card" id="s1"><h2><span class="n">1</span>요청 흐름 (시퀀스)</h2><p class="lead">브라우저로 <code>/users/me</code>에 접속했을 때 일어나는 일입니다. 응답 내용은 실제로 실행한 결과입니다.</p><svg viewBox="0 0 1100 560" role="img" xmlns="http://www.w3.org/2000/svg"><defs><marker id="ah-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563EB"/></marker><marker id="ah-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7C3AED"/></marker><marker id="ah-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#B42318"/></marker></defs><line x1="120" y1="62" x2="120" y2="545" stroke="#E2E8F0" stroke-width="1.5" stroke-dasharray="4 5"/>
+<rect x="20.0" y="10" width="200" height="52" rx="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.3"/>
+<text x="120" y="32.0" font-size="13" fill="#475569" font-weight="800" text-anchor="middle" xml:space="preserve">브라우저 / curl</text>
+<text x="120" y="50.0" font-size="10.5" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">클라이언트</text>
+<line x1="400" y1="62" x2="400" y2="545" stroke="#E2E8F0" stroke-width="1.5" stroke-dasharray="4 5"/>
+<rect x="300.0" y="10" width="200" height="52" rx="10" fill="#F5F3FF" stroke="#DDD6FE" stroke-width="1.3"/>
+<text x="400" y="32.0" font-size="13" fill="#7C3AED" font-weight="800" text-anchor="middle" xml:space="preserve">security</text>
+<text x="400" y="50.0" font-size="10.5" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">HTTPBasic()</text>
+<line x1="680" y1="62" x2="680" y2="545" stroke="#E2E8F0" stroke-width="1.5" stroke-dasharray="4 5"/>
+<rect x="580.0" y="10" width="200" height="52" rx="10" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.3"/>
+<text x="680" y="32.0" font-size="13" fill="#2563EB" font-weight="800" text-anchor="middle" xml:space="preserve">get_current_username</text>
+<text x="680" y="50.0" font-size="10.5" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">우리가 만든 의존성</text>
+<line x1="960" y1="62" x2="960" y2="545" stroke="#E2E8F0" stroke-width="1.5" stroke-dasharray="4 5"/>
+<rect x="860.0" y="10" width="200" height="52" rx="10" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.3"/>
+<text x="960" y="32.0" font-size="13" fill="#2563EB" font-weight="800" text-anchor="middle" xml:space="preserve">read_current_user</text>
+<text x="960" y="50.0" font-size="10.5" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">GET /users/me</text>
+<rect x="10" y="76" width="1080" height="24" rx="6" fill="#F8FAFC" stroke="none" stroke-width="1.2"/>
+<text x="22" y="93.0" font-size="12" fill="#475569" font-weight="800" text-anchor="start" xml:space="preserve">① 인증 정보 없이 요청</text>
+<path d="M126,128 L392,128" fill="none" stroke="#2563EB" stroke-width="1.7" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="121.59999999999997" y="108.5" width="276.80000000000007" height="17.5" rx="4" fill="#fff" stroke="none" stroke-width="1.2"/>
+<text x="260.0" y="121.0" font-size="11.5" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">GET /users/me  (Authorization 헤더 없음)</text>
+<path d="M394,160 L128,160" fill="none" stroke="#B42318" stroke-width="1.7" stroke-dasharray="6 5" marker-end="url(#ah-red)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="41.10000000000019" y="140.5" width="437.7999999999996" height="17.5" rx="4" fill="#fff" stroke="none" stroke-width="1.2"/>
+<text x="260.0" y="153.0" font-size="11.5" fill="#B42318" font-weight="700" text-anchor="middle" xml:space="preserve">401 {"detail":"Not authenticated"}  +  WWW-Authenticate: Basic</text>
+<text x="28" y="192.0" font-size="11.5" fill="#64748B" font-weight="400" text-anchor="start" xml:space="preserve">→ 브라우저가 로그인 창을 띄움</text>
+<rect x="10" y="210" width="1080" height="24" rx="6" fill="#EFF6FF" stroke="none" stroke-width="1.2"/>
+<text x="22" y="227.0" font-size="12" fill="#2563EB" font-weight="800" text-anchor="start" xml:space="preserve">② 올바른 아이디·비밀번호</text>
+<path d="M126,262 L392,262" fill="none" stroke="#2563EB" stroke-width="1.7" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="113.54999999999995" y="242.5" width="292.9000000000001" height="17.5" rx="4" fill="#fff" stroke="none" stroke-width="1.2"/>
+<text x="260.0" y="255.0" font-size="11.5" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">Authorization: Basic YWxpY2U6cGFzc3dvcmQ=</text>
+<path d="M406,296 L672,296" fill="none" stroke="#7C3AED" stroke-width="1.7" marker-end="url(#ah-purple)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="362.50000000000006" y="276.5" width="354.9999999999999" height="17.5" rx="4" fill="#fff" stroke="none" stroke-width="1.2"/>
+<text x="540.0" y="289.0" font-size="11.5" fill="#7C3AED" font-weight="700" text-anchor="middle" xml:space="preserve">credentials(username='alice', password='password')</text>
+<text x="694" y="330.0" font-size="11.5" fill="#2563EB" font-weight="700" text-anchor="start" xml:space="preserve">USERS.get + compare_digest ✓</text>
+<path d="M686,360 L952,360" fill="none" stroke="#2563EB" stroke-width="1.7" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="752.9" y="340.5" width="134.20000000000005" height="17.5" rx="4" fill="#fff" stroke="none" stroke-width="1.2"/>
+<text x="820.0" y="353.0" font-size="11.5" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">username = 'alice'</text>
+<path d="M954,394 L128,394" fill="none" stroke="#2563EB" stroke-width="1.7" stroke-dasharray="6 5" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="452.19999999999993" y="374.5" width="175.60000000000008" height="17.5" rx="4" fill="#fff" stroke="none" stroke-width="1.2"/>
+<text x="540.0" y="387.0" font-size="11.5" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">200 {"username":"alice"}</text>
+<rect x="10" y="414" width="1080" height="24" rx="6" fill="#FEF3F2" stroke="none" stroke-width="1.2"/>
+<text x="22" y="431.0" font-size="12" fill="#B42318" font-weight="800" text-anchor="start" xml:space="preserve">③ 비밀번호가 틀림</text>
+<path d="M126,466 L392,466" fill="none" stroke="#2563EB" stroke-width="1.7" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="75.60000000000008" y="446.5" width="368.79999999999984" height="17.5" rx="4" fill="#fff" stroke="none" stroke-width="1.2"/>
+<text x="260.0" y="459.0" font-size="11.5" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">Authorization: Basic YWxpY2U6d3Jvbmc=  (alice:wrong)</text>
+<path d="M406,496 L672,496" fill="none" stroke="#7C3AED" stroke-width="1.7" marker-end="url(#ah-purple)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="372.85" y="476.5" width="334.29999999999995" height="17.5" rx="4" fill="#fff" stroke="none" stroke-width="1.2"/>
+<text x="540.0" y="489.0" font-size="11.5" fill="#7C3AED" font-weight="700" text-anchor="middle" xml:space="preserve">credentials(username='alice', password='wrong')</text>
+<path d="M674,528 L128,528" fill="none" stroke="#B42318" stroke-width="1.7" stroke-dasharray="6 5" marker-end="url(#ah-red)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="198.35000000000014" y="508.5" width="403.2999999999997" height="17.5" rx="4" fill="#fff" stroke="none" stroke-width="1.2"/>
+<text x="400.0" y="521.0" font-size="11.5" fill="#B42318" font-weight="700" text-anchor="middle" xml:space="preserve">401 {"detail":"Unauthorized"}  +  WWW-Authenticate: Basic</text></svg><ul class="notes"><li>①의 401은 <code>HTTPBasic</code>이 직접 응답합니다. 헤더가 없으면 <b>우리 함수는 실행되지 않습니다</b>.</li><li>③에서 <code>WWW-Authenticate: Basic</code>을 넣어야 브라우저가 로그인 창을 <b>다시</b> 띄웁니다.</li></ul></section><section class="card" id="s2"><h2><span class="n">2</span>의존성 체인</h2><p class="lead"><code>read_current_user(username: str = Depends(get_current_username))</code> 한 줄로, 엔드포인트가 실행되기 <b>전에</b> 인증 검사가 끝납니다.</p><svg viewBox="0 0 1100 200" role="img" xmlns="http://www.w3.org/2000/svg"><defs><marker id="ah-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563EB"/></marker><marker id="ah-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7C3AED"/></marker><marker id="ah-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#B42318"/></marker></defs><rect x="20" y="63" width="240" height="70" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="20" y="60" width="240" height="70" rx="10" fill="#fff" stroke="#E2E8F0" stroke-width="1.4"/>
+<text x="140.0" y="90.6" font-size="13" fill="#475569" font-weight="800" text-anchor="middle" xml:space="preserve">Authorization 헤더</text>
+<text x="140.0" y="118.1" font-size="11" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">Basic YWxpY2U6…</text>
+<rect x="121.0" y="24" width="38.0" height="21" rx="10.5" fill="#475569" stroke="#475569" stroke-width="1"/>
+<text x="140.0" y="37.5" font-size="11" fill="#fff" font-weight="700" text-anchor="middle" xml:space="preserve">입력</text>
+<path d="M262,95 L288,95" fill="none" stroke="#2563EB" stroke-width="1.7" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="292" y="63" width="240" height="70" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="292" y="60" width="240" height="70" rx="10" fill="#fff" stroke="#DDD6FE" stroke-width="1.4"/>
+<text x="412.0" y="90.6" font-size="13" fill="#7C3AED" font-weight="800" text-anchor="middle" xml:space="preserve">security = HTTPBasic()</text>
+<text x="412.0" y="118.1" font-size="11" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">헤더 → credentials</text>
+<rect x="386.4" y="24" width="51.2" height="21" rx="10.5" fill="#7C3AED" stroke="#7C3AED" stroke-width="1"/>
+<text x="412.0" y="37.5" font-size="11" fill="#fff" font-weight="700" text-anchor="middle" xml:space="preserve">실행 1</text>
+<path d="M534,95 L560,95" fill="none" stroke="#2563EB" stroke-width="1.7" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="564" y="63" width="240" height="70" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="564" y="60" width="240" height="70" rx="10" fill="#fff" stroke="#BFDBFE" stroke-width="1.4"/>
+<text x="684.0" y="90.6" font-size="13" fill="#2563EB" font-weight="800" text-anchor="middle" xml:space="preserve">get_current_username</text>
+<text x="684.0" y="118.1" font-size="11" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">credentials → 'alice'</text>
+<rect x="658.4" y="24" width="51.2" height="21" rx="10.5" fill="#2563EB" stroke="#2563EB" stroke-width="1"/>
+<text x="684.0" y="37.5" font-size="11" fill="#fff" font-weight="700" text-anchor="middle" xml:space="preserve">실행 2</text>
+<path d="M806,95 L832,95" fill="none" stroke="#2563EB" stroke-width="1.7" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="836" y="63" width="240" height="70" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="836" y="60" width="240" height="70" rx="10" fill="#2563EB" stroke="#2563EB" stroke-width="1.4"/>
+<text x="956.0" y="90.6" font-size="13" fill="#fff" font-weight="800" text-anchor="middle" xml:space="preserve">read_current_user</text>
+<text x="956.0" y="118.1" font-size="11" fill="#E0E7FF" font-weight="400" text-anchor="middle" xml:space="preserve">username → 응답</text>
+<rect x="930.4" y="24" width="51.2" height="21" rx="10.5" fill="#2563EB" stroke="#2563EB" stroke-width="1"/>
+<text x="956.0" y="37.5" font-size="11" fill="#fff" font-weight="700" text-anchor="middle" xml:space="preserve">실행 3</text>
+<text x="550.0" y="168.0" font-size="12.5" fill="#334155" font-weight="400" text-anchor="middle" xml:space="preserve">Depends(security) → Depends(get_current_username) — 앞 함수의 반환값이 다음 함수의 매개변수가 됩니다</text></svg><ul class="notes"><li>로그인이 필요한 다른 API에도 <code>Depends(get_current_username)</code>만 추가하면 같은 검사가 적용됩니다.</li></ul></section><section class="card" id="s3"><h2><span class="n">3</span>응답 결정 흐름</h2><p class="lead">상태 코드와 detail이 어디서 정해지는지 한눈에 봅니다.</p><svg viewBox="0 0 1100 300" role="img" xmlns="http://www.w3.org/2000/svg"><defs><marker id="ah-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563EB"/></marker><marker id="ah-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7C3AED"/></marker><marker id="ah-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#B42318"/></marker></defs><rect x="20" y="113" width="150" height="56" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="20" y="110" width="150" height="56" rx="10" fill="#fff" stroke="#E2E8F0" stroke-width="1.4"/>
+<text x="95.0" y="133.6" font-size="13" fill="#475569" font-weight="800" text-anchor="middle" xml:space="preserve">요청 도착</text>
+<text x="95.0" y="161.1" font-size="11" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">GET /users/me</text>
+<path d="M172,138 L228,138" fill="none" stroke="#2563EB" stroke-width="1.7" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M330,83.0 L430.0,138 L330,193.0 L230.0,138 Z" fill="#fff" stroke="#DDD6FE" stroke-width="1.5"/>
+<text x="330" y="134.0" font-size="12.5" fill="#0F172A" font-weight="700" text-anchor="middle" xml:space="preserve">Authorization</text>
+<text x="330" y="150.0" font-size="12.5" fill="#0F172A" font-weight="700" text-anchor="middle" xml:space="preserve">헤더가 있나?</text>
+<path d="M330,193 L330,240" fill="none" stroke="#B42318" stroke-width="1.7" marker-end="url(#ah-red)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="338.5" y="210.5" width="33.0" height="17.5" rx="4" fill="#fff" stroke="none" stroke-width="1.2"/>
+<text x="355" y="223.0" font-size="11.5" fill="#B42318" font-weight="700" text-anchor="middle" xml:space="preserve">없음</text>
+<rect x="200" y="245" width="260" height="48" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="200" y="242" width="260" height="48" rx="10" fill="#B42318" stroke="#B42318" stroke-width="1.4"/>
+<text x="330.0" y="261.5" font-size="12.5" fill="#fff" font-weight="800" text-anchor="middle" xml:space="preserve">401 Not authenticated</text>
+<text x="330.0" y="288.4" font-size="11" fill="#E0E7FF" font-weight="400" text-anchor="middle" xml:space="preserve">HTTPBasic이 응답 (우리 함수 실행 X)</text>
+<path d="M430,138 L520,138" fill="none" stroke="#2563EB" stroke-width="1.7" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="458.5" y="116.5" width="33.0" height="17.5" rx="4" fill="#fff" stroke="none" stroke-width="1.2"/>
+<text x="475" y="129.0" font-size="11.5" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">있음</text>
+<path d="M640,78.0 L755.0,138 L640,198.0 L525.0,138 Z" fill="#fff" stroke="#BFDBFE" stroke-width="1.5"/>
+<text x="640" y="126.0" font-size="12.5" fill="#0F172A" font-weight="700" text-anchor="middle" xml:space="preserve">아이디가 있고</text>
+<text x="640" y="142.0" font-size="12.5" fill="#0F172A" font-weight="700" text-anchor="middle" xml:space="preserve">비밀번호 일치?</text>
+<text x="640" y="158.0" font-size="12.5" fill="#0F172A" font-weight="700" text-anchor="middle" xml:space="preserve">(compare_digest)</text>
+<path d="M640,198 L640,240" fill="none" stroke="#B42318" stroke-width="1.7" marker-end="url(#ah-red)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="649.75" y="210.5" width="44.5" height="17.5" rx="4" fill="#fff" stroke="none" stroke-width="1.2"/>
+<text x="672" y="223.0" font-size="11.5" fill="#B42318" font-weight="700" text-anchor="middle" xml:space="preserve">아니오</text>
+<rect x="500" y="245" width="280" height="48" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="500" y="242" width="280" height="48" rx="10" fill="#B42318" stroke="#B42318" stroke-width="1.4"/>
+<text x="640.0" y="261.5" font-size="12.5" fill="#fff" font-weight="800" text-anchor="middle" xml:space="preserve">401 Unauthorized</text>
+<text x="640.0" y="288.4" font-size="11" fill="#E0E7FF" font-weight="400" text-anchor="middle" xml:space="preserve">+ WWW-Authenticate: Basic</text>
+<path d="M755,138 L860,138" fill="none" stroke="#2563EB" stroke-width="1.7" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="794.25" y="116.5" width="21.5" height="17.5" rx="4" fill="#fff" stroke="none" stroke-width="1.2"/>
+<text x="805" y="129.0" font-size="11.5" fill="#2563EB" font-weight="700" text-anchor="middle" xml:space="preserve">예</text>
+<rect x="864" y="113" width="220" height="56" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="864" y="110" width="220" height="56" rx="10" fill="#2563EB" stroke="#2563EB" stroke-width="1.4"/>
+<text x="974.0" y="133.6" font-size="13" fill="#fff" font-weight="800" text-anchor="middle" xml:space="preserve">200 OK</text>
+<text x="974.0" y="161.1" font-size="11" fill="#E0E7FF" font-weight="400" text-anchor="middle" xml:space="preserve">{"username": "alice"}</text>
+<text x="20" y="30.0" font-size="12.5" fill="#7C3AED" font-weight="700" text-anchor="start" xml:space="preserve">없는 아이디여도 비교는 한 번 수행 → 응답 시간으로 '아이디가 존재하는지' 드러나지 않게 함</text>
+<text x="20" y="52.0" font-size="12" fill="#334155" font-weight="400" text-anchor="start" xml:space="preserve">saved = USERS.get(username)  →  compare_digest(password, saved or "x"*16)</text></svg></section>
+<section class="card" id="todo"><h2><span class="n">✓</span>main.py TODO와 그림 연결</h2><p class="lead">그림의 각 부분이 학생용 main.py의 어느 TODO인지 표시했습니다.</p><div class="todo"><div><b>TODO 1</b> get_current_username → 그림 1 ②③, 그림 3</div><div><b>TODO 2</b> GET /public — 의존성 없음 (인증 불필요)</div><div><b>TODO 3</b> GET /users/me — 그림 2 의존성 체인</div></div></section>
+<div class="pager"><a href="01_encoding_hashing.html">← 01 인코딩 · 해시 · bcrypt</a><a href="index.html">목차</a><a href="03_jwt_basics.html">03 JWT 구조와 검증 →</a></div>
+<footer>step_auth/02_basic_auth</footer>
+</div></body></html>

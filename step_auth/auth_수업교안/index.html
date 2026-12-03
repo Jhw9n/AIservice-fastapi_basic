@@ -1,0 +1,92 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>인증과 세션 — 동작 원리 그림</title><style>
+:root{--blue:#2563EB;--blue-l:#EFF6FF;--blue-b:#BFDBFE;--pur:#7C3AED;--pur-l:#F5F3FF;--pur-b:#DDD6FE;--ink:#0F172A;--muted:#64748B;--line:#E2E8F0;--panel:#F8FAFC;--red:#B42318}
+*{box-sizing:border-box}
+html,body{margin:0;background:#fff;color:var(--ink)}
+body{font-family:'D2Coding','JetBrains Mono','Cascadia Code',Consolas,'Malgun Gothic','Apple SD Gothic Neo',monospace;line-height:1.6}
+.bar{height:5px;background:linear-gradient(90deg,var(--blue),var(--pur))}
+.wrap{max-width:1180px;margin:0 auto;padding:28px 24px 48px}
+header .top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.badge{background:var(--pur);color:#fff;border-radius:999px;padding:3px 12px;font-size:13px;font-weight:700}
+h1{font-size:26px;margin:0;letter-spacing:-.3px}
+.sub{color:var(--muted);margin:8px 0 14px;font-size:14px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+.chip{border:1px solid var(--blue-b);background:var(--blue-l);color:var(--blue);border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700}
+.chip.p{border-color:var(--pur-b);background:var(--pur-l);color:var(--pur)}
+nav.toc{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0 6px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+nav.toc a{color:var(--ink);text-decoration:none;font-size:13px;padding:4px 10px;border-radius:8px;background:#fff;border:1px solid var(--line)}
+nav.toc a:hover{border-color:var(--blue);color:var(--blue)}
+section.card{border:1px solid var(--line);border-radius:14px;padding:18px 18px 12px;margin:20px 0;box-shadow:0 4px 14px rgba(15,23,42,.04)}
+section.card h2{font-size:18px;margin:0 0 4px;display:flex;align-items:center;gap:8px}
+section.card h2 .n{background:var(--blue);color:#fff;border-radius:8px;padding:0 8px;font-size:14px}
+.lead{color:#334155;margin:4px 0 12px;font-size:14px}
+svg{width:100%;height:auto;display:block;font-family:inherit}
+ul.notes{margin:10px 0 4px;padding-left:20px;font-size:13.5px;color:#334155}
+ul.notes li{margin:3px 0}
+code{background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:0 5px;font-size:.92em}
+.todo{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px;margin-top:6px}
+.todo div{border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px;background:#fff}
+.todo b{color:var(--pur)}
+footer{margin-top:28px;color:var(--muted);font-size:12px;border-top:1px solid var(--line);padding-top:12px}
+.pager{display:flex;justify-content:space-between;margin-top:14px;font-size:13px}
+.pager a{color:var(--blue);text-decoration:none;font-weight:700}
+table.cmp{width:100%;border-collapse:collapse;font-size:13.5px}
+table.cmp th,table.cmp td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+table.cmp th{background:var(--panel)}
+
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px}
+a.c{display:block;border:1px solid var(--line);border-radius:14px;padding:16px;text-decoration:none;color:var(--ink);background:#fff;box-shadow:0 4px 14px rgba(15,23,42,.04)}
+a.c:hover{border-color:var(--blue)} a.c .b{background:var(--blue);color:#fff;border-radius:8px;padding:0 8px;margin-right:8px;font-weight:700}
+a.c small{display:block;color:var(--muted);margin-top:8px;font-size:12.5px}</style></head>
+<body><div class="bar"></div><div class="wrap">
+<header><div class="top"><span class="badge">step_auth</span><h1>인증과 세션 — 동작 원리 그림</h1></div>
+<p class="sub">7단계 실습의 핵심 개념과 동작 원리를 그림으로 정리했습니다. 단계 폴더의 main.py(TODO)와 함께 보세요.</p></header>
+<section class="card"><h2><span class="n">→</span>학습 흐름</h2><svg viewBox="0 0 1100 250" role="img" xmlns="http://www.w3.org/2000/svg"><defs><marker id="ah-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563EB"/></marker><marker id="ah-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7C3AED"/></marker><marker id="ah-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#B42318"/></marker></defs><rect x="10" y="73" width="138" height="80" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="10" y="70" width="138" height="80" rx="10" fill="#fff" stroke="#E2E8F0" stroke-width="1.4"/>
+<text x="79.0" y="105.7" font-size="13" fill="#475569" font-weight="800" text-anchor="middle" xml:space="preserve">01 인코딩·해시</text>
+<text x="79.0" y="133.8" font-size="11" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">무엇이 비밀인가</text>
+<path d="M150,110 L163,110" fill="none" stroke="#2563EB" stroke-width="1.7" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="167" y="73" width="138" height="80" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="167" y="70" width="138" height="80" rx="10" fill="#fff" stroke="#BFDBFE" stroke-width="1.4"/>
+<text x="236.0" y="105.7" font-size="13" fill="#2563EB" font-weight="800" text-anchor="middle" xml:space="preserve">02 Basic</text>
+<text x="236.0" y="133.8" font-size="11" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">매번 비밀번호</text>
+<path d="M307,110 L320,110" fill="none" stroke="#2563EB" stroke-width="1.7" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="324" y="73" width="138" height="80" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="324" y="70" width="138" height="80" rx="10" fill="#fff" stroke="#DDD6FE" stroke-width="1.4"/>
+<text x="393.0" y="105.7" font-size="13" fill="#7C3AED" font-weight="800" text-anchor="middle" xml:space="preserve">03 JWT 구조</text>
+<text x="393.0" y="133.8" font-size="11" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">서명의 원리</text>
+<path d="M464,110 L477,110" fill="none" stroke="#2563EB" stroke-width="1.7" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="481" y="73" width="138" height="80" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="481" y="70" width="138" height="80" rx="10" fill="#fff" stroke="#BFDBFE" stroke-width="1.4"/>
+<text x="550.0" y="105.7" font-size="13" fill="#2563EB" font-weight="800" text-anchor="middle" xml:space="preserve">04 JWT API</text>
+<text x="550.0" y="133.8" font-size="11" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">토큰 로그인</text>
+<path d="M621,110 L634,110" fill="none" stroke="#2563EB" stroke-width="1.7" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="638" y="73" width="138" height="80" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="638" y="70" width="138" height="80" rx="10" fill="#fff" stroke="#DDD6FE" stroke-width="1.4"/>
+<text x="707.0" y="105.7" font-size="13" fill="#7C3AED" font-weight="800" text-anchor="middle" xml:space="preserve">05 Refresh</text>
+<text x="707.0" y="133.8" font-size="11" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">재발급 · 회전</text>
+<path d="M778,110 L791,110" fill="none" stroke="#2563EB" stroke-width="1.7" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="795" y="73" width="138" height="80" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="795" y="70" width="138" height="80" rx="10" fill="#fff" stroke="#BFDBFE" stroke-width="1.4"/>
+<text x="864.0" y="105.7" font-size="13" fill="#2563EB" font-weight="800" text-anchor="middle" xml:space="preserve">06 세션</text>
+<text x="864.0" y="133.8" font-size="11" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">서명된 쿠키</text>
+<path d="M935,110 L948,110" fill="none" stroke="#2563EB" stroke-width="1.7" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="952" y="73" width="138" height="80" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="952" y="70" width="138" height="80" rx="10" fill="#2563EB" stroke="#2563EB" stroke-width="1.4"/>
+<text x="1021.0" y="105.7" font-size="13" fill="#fff" font-weight="800" text-anchor="middle" xml:space="preserve">07 종합</text>
+<text x="1021.0" y="133.8" font-size="11" fill="#E0E7FF" font-weight="400" text-anchor="middle" xml:space="preserve">메모 서비스</text>
+<text x="10" y="30.0" font-size="13.5" fill="#0F172A" font-weight="700" text-anchor="start" xml:space="preserve">비밀을 다루는 기초 → 매 요청 인증 → 토큰의 원리 → 토큰 로그인 → 토큰 재발급 → 쿠키 세션 → 하나의 서비스로</text>
+<rect x="10" y="180" width="1080" height="56" rx="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.2"/>
+<text x="26" y="213.0" font-size="12.5" fill="#334155" font-weight="400" text-anchor="start" xml:space="preserve">각 단계 폴더에서 main.py의 TODO 작성 → pytest -v 로 채점 → 이 그림으로 원리 확인</text>
+</svg></section>
+<section class="card"><h2><span class="n">7</span>단계별 그림</h2><div class="grid"><a class="c" href="01_encoding_hashing.html"><span class="b">01</span><b>인코딩 · 해시 · bcrypt</b><small>Base64 vs SHA-256 vs bcrypt · bcrypt 해시 구조 · verify 원리 · 타이밍 공격</small></a><a class="c" href="02_basic_auth.html"><span class="b">02</span><b>HTTP Basic 인증</b><small>요청 시퀀스 · 의존성 체인 · 401 두 종류가 생기는 위치</small></a><a class="c" href="03_jwt_basics.html"><span class="b">03</span><b>JWT 구조와 검증</b><small>토큰 3부분 해부 · 서명 계산 · 검증 흐름 · 위조 실험 · 예외 계층</small></a><a class="c" href="04_jwt_api.html"><span class="b">04</span><b>JWT 로그인 API</b><small>토큰 발급 · 보호된 API 호출 · 의존성 체인 · 401/403 결정 순서</small></a><a class="c" href="05_refresh_token.html"><span class="b">05</span><b>Refresh Token — 개념과 실무</b><small>두 토큰 · 비유 · 전체 흐름 · /refresh 검사 순서 · 회전 + 재사용 감지 · 로그아웃 한계 · 응답 지도 · 쿠키 방식 · 체크리스트 · Postman</small></a><a class="c" href="06_session.html"><span class="b">06</span><b>세션 로그인</b><small>SessionMiddleware 동작 · 쿠키 구조 · 요청별 쿠키 변화 · 위조/로그아웃 한계</small></a><a class="c" href="07_practice_memo.html"><span class="b">07</span><b>종합 — 메모 API</b><small>공개/보호 API 구조 · 두 사용자 시나리오 · 401→404→403 순서</small></a></div></section>
+<section class="card"><h2><span class="n">≡</span>세 가지 방식 비교</h2><p class="lead">실습을 모두 마친 뒤 정리용으로 보세요.</p><table class="cmp"><tr><th></th><th>Basic (02)</th><th>JWT (03·04·05·07)</th><th>Session (06)</th></tr>
+<tr><th>매 요청에 보내는 것</th><td>Authorization: Basic base64(아이디:비번)</td><td>Authorization: Bearer 토큰</td><td>Cookie: session=…</td></tr>
+<tr><th>서버 저장</th><td>없음</td><td>없음 (토큰에 정보 + 서명)</td><td>없음 (Starlette: 쿠키에 서명해 저장)</td></tr>
+<tr><th>내용이 보이나</th><td>보임 (Base64)</td><td>payload 보임</td><td>보임 (Base64)</td></tr>
+<tr><th>위조 방지</th><td>— (비밀번호 자체를 보냄)</td><td>서명 (SECRET_KEY)</td><td>서명 (secret_key)</td></tr>
+<tr><th>만료</th><td>개념 없음</td><td>exp 클레임</td><td>Max-Age (실습 1시간)</td></tr>
+<tr><th>로그아웃</th><td>개념 없음</td><td>만료 전까지 토큰 유효</td><td>쿠키 삭제 (복사본은 Max-Age까지 유효)</td></tr>
+<tr><th>잘 맞는 곳</th><td>내부 도구 · 간단한 API</td><td>모바일 · SPA · 서버 여러 대</td><td>일반 웹사이트 (브라우저)</td></tr></table></section>
+<footer>FastAPI 0.162.5 · PyJWT 2.15.1 · bcrypt 4.0.1 · itsdangerous 2.2.0 기준 · 파일을 더블클릭하면 브라우저에서 열립니다 (인터넷 불필요)</footer>
+</div></body></html>

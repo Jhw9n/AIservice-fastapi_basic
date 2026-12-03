@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>06 세션 로그인 — 동작 원리</title><style>
+:root{--blue:#2563EB;--blue-l:#EFF6FF;--blue-b:#BFDBFE;--pur:#7C3AED;--pur-l:#F5F3FF;--pur-b:#DDD6FE;--ink:#0F172A;--muted:#64748B;--line:#E2E8F0;--panel:#F8FAFC;--red:#B42318}
+*{box-sizing:border-box}
+html,body{margin:0;background:#fff;color:var(--ink)}
+body{font-family:'D2Coding','JetBrains Mono','Cascadia Code',Consolas,'Malgun Gothic','Apple SD Gothic Neo',monospace;line-height:1.6}
+.bar{height:5px;background:linear-gradient(90deg,var(--blue),var(--pur))}
+.wrap{max-width:1180px;margin:0 auto;padding:28px 24px 48px}
+header .top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.badge{background:var(--pur);color:#fff;border-radius:999px;padding:3px 12px;font-size:13px;font-weight:700}
+h1{font-size:26px;margin:0;letter-spacing:-.3px}
+.sub{color:var(--muted);margin:8px 0 14px;font-size:14px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+.chip{border:1px solid var(--blue-b);background:var(--blue-l);color:var(--blue);border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700}
+.chip.p{border-color:var(--pur-b);background:var(--pur-l);color:var(--pur)}
+nav.toc{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0 6px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+nav.toc a{color:var(--ink);text-decoration:none;font-size:13px;padding:4px 10px;border-radius:8px;background:#fff;border:1px solid var(--line)}
+nav.toc a:hover{border-color:var(--blue);color:var(--blue)}
+section.card{border:1px solid var(--line);border-radius:14px;padding:18px 18px 12px;margin:20px 0;box-shadow:0 4px 14px rgba(15,23,42,.04)}
+section.card h2{font-size:18px;margin:0 0 4px;display:flex;align-items:center;gap:8px}
+section.card h2 .n{background:var(--blue);color:#fff;border-radius:8px;padding:0 8px;font-size:14px}
+.lead{color:#334155;margin:4px 0 12px;font-size:14px}
+svg{width:100%;height:auto;display:block;font-family:inherit}
+ul.notes{margin:10px 0 4px;padding-left:20px;font-size:13.5px;color:#334155}
+ul.notes li{margin:3px 0}
+code{background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:0 5px;font-size:.92em}
+.todo{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px;margin-top:6px}
+.todo div{border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px;background:#fff}
+.todo b{color:var(--pur)}
+footer{margin-top:28px;color:var(--muted);font-size:12px;border-top:1px solid var(--line);padding-top:12px}
+.pager{display:flex;justify-content:space-between;margin-top:14px;font-size:13px}
+.pager a{color:var(--blue);text-decoration:none;font-weight:700}
+table.cmp{width:100%;border-collapse:collapse;font-size:13.5px}
+table.cmp th,table.cmp td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+table.cmp th{background:var(--panel)}
+</style></head>
+<body><div class="bar"></div><div class="wrap">
+<header><div class="top"><span class="badge">인증과 세션 · 06</span><h1>세션 로그인</h1></div>
+<p class="sub">로그인 정보를 서명된 쿠키에 담아 두고, 요청마다 미들웨어가 꺼내 주는 방식</p><div class="chips"><span class="chip">05_session/main.py</span><span class="chip p">pytest 10개</span><span class="chip">SessionMiddleware</span><span class="chip p">itsdangerous</span></div></header>
+<nav class="toc"><a href="#s1">1. SessionMiddleware 동작</a><a href="#s2">2. 세션 쿠키의 구조</a><a href="#s3">3. 요청마다 쿠키가 어떻게 바뀌나</a><a href="#s4">4. 보안 — 위조는 막지만, 로그아웃은 서버에 기록되지 않음</a></nav>
+<section class="card" id="s1"><h2><span class="n">1</span>SessionMiddleware 동작</h2><p class="lead"><code>app.add_middleware(SessionMiddleware, …)</code>를 하면 모든 요청에서 쿠키를 읽어 <code>request.session</code>(dict)을 만들고, 응답할 때 다시 쿠키로 바꿔 줍니다.</p><svg viewBox="0 0 1100 330" role="img" xmlns="http://www.w3.org/2000/svg"><defs><marker id="ah-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563EB"/></marker><marker id="ah-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7C3AED"/></marker><marker id="ah-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#B42318"/></marker></defs><rect x="10" y="43" width="180" height="70" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="10" y="40" width="180" height="70" rx="10" fill="#fff" stroke="#E2E8F0" stroke-width="1.4"/>
+<text x="100.0" y="70.6" font-size="13" fill="#475569" font-weight="800" text-anchor="middle" xml:space="preserve">요청</text>
+<text x="100.0" y="98.1" font-size="11" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">Cookie: session=…</text>
+<rect x="220" y="14" width="420" height="300" rx="14" fill="#F5F3FF" stroke="#DDD6FE" stroke-width="1.2"/>
+<text x="236" y="40.0" font-size="15" fill="#7C3AED" font-weight="800" text-anchor="start" xml:space="preserve">SessionMiddleware</text>
+<text x="236" y="60.0" font-size="11.5" fill="#64748B" font-weight="400" text-anchor="start" xml:space="preserve">(모든 요청·응답을 가로챔)</text>
+<rect x="240" y="75" width="380" height="60" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="240" y="72" width="380" height="60" rx="10" fill="#fff" stroke="#DDD6FE" stroke-width="1.4"/>
+<text x="430.0" y="97.6" font-size="13" fill="#7C3AED" font-weight="800" text-anchor="middle" xml:space="preserve">1. 서명 · 시간 확인</text>
+<text x="430.0" y="125.1" font-size="11" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">secret_key + itsdangerous (max_age 초과면 무효)</text>
+<rect x="240" y="147" width="380" height="60" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="240" y="144" width="380" height="60" rx="10" fill="#fff" stroke="#DDD6FE" stroke-width="1.4"/>
+<text x="430.0" y="169.6" font-size="13" fill="#7C3AED" font-weight="800" text-anchor="middle" xml:space="preserve">2. Base64 → JSON → dict</text>
+<text x="430.0" y="197.1" font-size="11" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">{"username": "alice"}</text>
+<rect x="240" y="247" width="380" height="56" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="240" y="244" width="380" height="56" rx="10" fill="#7C3AED" stroke="#7C3AED" stroke-width="1.4"/>
+<text x="430.0" y="267.6" font-size="13" fill="#fff" font-weight="800" text-anchor="middle" xml:space="preserve">3. (바뀌었으면) dict → JSON → Base64 → 서명</text>
+<text x="430.0" y="295.1" font-size="11" fill="#E0E7FF" font-weight="400" text-anchor="middle" xml:space="preserve">→ Set-Cookie: session=…</text>
+<path d="M192,75 L236,100" fill="none" stroke="#475569" stroke-width="1.7" marker-end="url(#ah-gray)" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M622,174 L716,174" fill="none" stroke="#7C3AED" stroke-width="1.7" marker-end="url(#ah-purple)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="638.85" y="138.5" width="58.3" height="17.5" rx="4" fill="#fff" stroke="none" stroke-width="1.2"/>
+<text x="668" y="151.0" font-size="11.5" fill="#7C3AED" font-weight="700" text-anchor="middle" xml:space="preserve">request</text>
+<rect x="635.4" y="155.175" width="65.19999999999999" height="17.5" rx="4" fill="#fff" stroke="none" stroke-width="1.2"/>
+<text x="668" y="167.7" font-size="11.5" fill="#7C3AED" font-weight="700" text-anchor="middle" xml:space="preserve">.session</text>
+<rect x="720" y="141" width="186" height="72" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="720" y="138" width="186" height="72" rx="10" fill="#2563EB" stroke="#2563EB" stroke-width="1.4"/>
+<text x="813.0" y="169.6" font-size="13" fill="#fff" font-weight="800" text-anchor="middle" xml:space="preserve">엔드포인트</text>
+<text x="813.0" y="197.1" font-size="11" fill="#E0E7FF" font-weight="400" text-anchor="middle" xml:space="preserve">login · me · visit · logout</text>
+<path d="M813,212 L813,272 L624,272" fill="none" stroke="#2563EB" stroke-width="1.7" marker-end="url(#ah-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="819" y="232.5" width="33.0" height="17.5" rx="4" fill="#fff" stroke="none" stroke-width="1.2"/>
+<text x="824" y="245.0" font-size="11.5" fill="#2563EB" font-weight="700" text-anchor="start" xml:space="preserve">응답</text>
+<path d="M240,272 L192,272" fill="none" stroke="#7C3AED" stroke-width="1.7" marker-end="url(#ah-purple)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="10" y="247" width="180" height="56" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="10" y="244" width="180" height="56" rx="10" fill="#fff" stroke="#E2E8F0" stroke-width="1.4"/>
+<text x="100.0" y="267.6" font-size="13" fill="#475569" font-weight="800" text-anchor="middle" xml:space="preserve">응답</text>
+<text x="100.0" y="295.1" font-size="11" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">Set-Cookie 헤더</text>
+<path d="M430,134 L430,142" fill="none" stroke="#7C3AED" stroke-width="1.7" marker-end="url(#ah-purple)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="920" y="76" width="170" height="126" rx="10" fill="#FEF3F2" stroke="#FECDCA" stroke-width="1.2"/>
+<text x="934" y="100.0" font-size="12.5" fill="#B42318" font-weight="800" text-anchor="start" xml:space="preserve">서명이 틀리면</text>
+<text x="934" y="124.0" font-size="11.5" fill="#334155" font-weight="400" text-anchor="start" xml:space="preserve">request.session</text>
+<text x="934" y="142.0" font-size="11.5" fill="#334155" font-weight="400" text-anchor="start" xml:space="preserve">= {} (빈 세션)</text>
+<text x="934" y="160.0" font-size="11.5" fill="#334155" font-weight="400" text-anchor="start" xml:space="preserve">→ 로그아웃 상태로</text>
+<text x="934" y="178.0" font-size="11.5" fill="#334155" font-weight="400" text-anchor="start" xml:space="preserve">   취급</text></svg></section><section class="card" id="s2"><h2><span class="n">2</span>세션 쿠키의 구조</h2><p class="lead"><code>POST /login</code> 응답에서 실제로 받은 Set-Cookie입니다.</p><svg viewBox="0 0 1100 250" role="img" xmlns="http://www.w3.org/2000/svg"><defs><marker id="ah-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563EB"/></marker><marker id="ah-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7C3AED"/></marker><marker id="ah-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#B42318"/></marker></defs><text x="30" y="26.0" font-size="16" fill="#64748B" font-weight="700" text-anchor="start" xml:space="preserve">session=</text>
+<rect x="110.8" y="8" width="292.79999999999995" height="30" rx="6" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.2"/>
+<text x="257.2" y="29.0" font-size="16" fill="#2563EB" font-weight="800" text-anchor="middle" xml:space="preserve">eyJ1c2VybmFtZSI6ICJhbGljZSJ9</text>
+<path d="M114.8,46 L114.8,54 L399.59999999999997,54 L399.59999999999997,46" fill="none" stroke="#2563EB" stroke-width="1.5"/>
+<text x="257.2" y="76.0" font-size="13" fill="#2563EB" font-weight="800" text-anchor="middle" xml:space="preserve">데이터 (Base64)</text>
+<text x="257.2" y="96.0" font-size="11.5" fill="#334155" font-weight="400" text-anchor="middle" xml:space="preserve">→ {"username": "alice"}</text>
+<text x="257.2" y="114.0" font-size="11.5" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">누구나 디코딩 가능</text>
+<text x="405.59999999999997" y="29.0" font-size="18" fill="#0F172A" font-weight="800" text-anchor="start" xml:space="preserve">.</text>
+<rect x="417.59999999999997" y="8" width="81.6" height="30" rx="6" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.2"/>
+<text x="458.4" y="29.0" font-size="16" fill="#475569" font-weight="800" text-anchor="middle" xml:space="preserve">axCwCw</text>
+<path d="M421.59999999999997,46 L421.59999999999997,54 L495.19999999999993,54 L495.19999999999993,46" fill="none" stroke="#475569" stroke-width="1.5"/>
+<text x="458.4" y="76.0" font-size="13" fill="#475569" font-weight="800" text-anchor="middle" xml:space="preserve">타임스탬프</text>
+<text x="458.4" y="96.0" font-size="11.5" fill="#334155" font-weight="400" text-anchor="middle" xml:space="preserve">서명한 시각</text>
+<text x="458.4" y="114.0" font-size="11.5" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">max_age 판단</text>
+<text x="501.19999999999993" y="29.0" font-size="18" fill="#0F172A" font-weight="800" text-anchor="start" xml:space="preserve">.</text>
+<rect x="513.1999999999999" y="8" width="283.19999999999993" height="30" rx="6" fill="#F5F3FF" stroke="#DDD6FE" stroke-width="1.2"/>
+<text x="654.8" y="29.0" font-size="16" fill="#7C3AED" font-weight="800" text-anchor="middle" xml:space="preserve">qAjgCXgy696LIT36PmDiJbU1y2w</text>
+<path d="M517.1999999999999,46 L517.1999999999999,54 L792.3999999999999,54 L792.3999999999999,46" fill="none" stroke="#7C3AED" stroke-width="1.5"/>
+<text x="654.8" y="76.0" font-size="13" fill="#7C3AED" font-weight="800" text-anchor="middle" xml:space="preserve">서명</text>
+<text x="654.8" y="96.0" font-size="11.5" fill="#334155" font-weight="400" text-anchor="middle" xml:space="preserve">secret_key 없이는</text>
+<text x="654.8" y="114.0" font-size="11.5" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">만들 수 없음</text>
+<rect x="30" y="150" width="59.2" height="22" rx="11.0" fill="#2563EB" stroke="#2563EB" stroke-width="1"/>
+<text x="59.6" y="164.5" font-size="12" fill="#fff" font-weight="700" text-anchor="middle" xml:space="preserve">path=/</text>
+<text x="30" y="196.0" font-size="12" fill="#334155" font-weight="400" text-anchor="start" xml:space="preserve">모든 경로에 전송</text>
+<rect x="298" y="150" width="102.40000000000002" height="22" rx="11.0" fill="#2563EB" stroke="#2563EB" stroke-width="1"/>
+<text x="349.2" y="164.5" font-size="12" fill="#fff" font-weight="700" text-anchor="middle" xml:space="preserve">Max-Age=3600</text>
+<text x="298" y="196.0" font-size="12" fill="#334155" font-weight="400" text-anchor="start" xml:space="preserve">1시간 후 만료</text>
+<rect x="566" y="150" width="73.60000000000001" height="22" rx="11.0" fill="#2563EB" stroke="#2563EB" stroke-width="1"/>
+<text x="602.8" y="164.5" font-size="12" fill="#fff" font-weight="700" text-anchor="middle" xml:space="preserve">httponly</text>
+<text x="566" y="196.0" font-size="12" fill="#334155" font-weight="400" text-anchor="start" xml:space="preserve">자바스크립트로 못 읽음</text>
+<rect x="834" y="150" width="102.40000000000002" height="22" rx="11.0" fill="#2563EB" stroke="#2563EB" stroke-width="1"/>
+<text x="885.2" y="164.5" font-size="12" fill="#fff" font-weight="700" text-anchor="middle" xml:space="preserve">samesite=lax</text>
+<text x="834" y="196.0" font-size="12" fill="#334155" font-weight="400" text-anchor="start" xml:space="preserve">다른 사이트 요청엔 제한</text>
+<text x="30" y="236.0" font-size="13" fill="#7C3AED" font-weight="800" text-anchor="start" xml:space="preserve">암호화가 아니라 서명: 내용은 보이지만, 바꾸면 서명이 맞지 않아 무효가 됩니다.</text></svg><ul class="notes"><li>원문: <code style='word-break:break-all'>session=eyJ1c2VybmFtZSI6ICJhbGljZSJ9.axCwCw.qAjgCXgy696LIT36PmDiJbU1y2w; path=/; Max-Age=3600; httponly; samesite=lax</code></li><li>실습의 <code>GET /peek</code>은 서버 키 없이 Base64 디코딩만으로 이 내용을 보여 줍니다.</li></ul></section><section class="card" id="s3"><h2><span class="n">3</span>요청마다 쿠키가 어떻게 바뀌나</h2><p class="lead">세션이 바뀔 때마다 새 쿠키가 발급됩니다. curl로 실습할 때 <code>-b cookies.txt -c cookies.txt</code>를 함께 써야 하는 이유입니다.</p><svg viewBox="0 0 1100 360" role="img" xmlns="http://www.w3.org/2000/svg"><defs><marker id="ah-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563EB"/></marker><marker id="ah-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7C3AED"/></marker><marker id="ah-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#B42318"/></marker></defs><text x="20" y="22.0" font-size="12" fill="#64748B" font-weight="800" text-anchor="start" xml:space="preserve">요청</text>
+<text x="200" y="22.0" font-size="12" fill="#64748B" font-weight="800" text-anchor="start" xml:space="preserve">응답의 Set-Cookie (실측)</text>
+<text x="780" y="22.0" font-size="12" fill="#64748B" font-weight="800" text-anchor="start" xml:space="preserve">쿠키 안의 데이터</text>
+<rect x="10" y="34" width="1080" height="54" rx="10" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.2"/>
+<text x="24" y="67.0" font-size="13.5" fill="#2563EB" font-weight="800" text-anchor="start" xml:space="preserve">POST /login</text>
+<text x="200" y="67.0" font-size="11.5" fill="#0F172A" font-weight="700" text-anchor="start" xml:space="preserve">session=eyJ1c2VybmFtZSI6ICJhbGljZSJ9.axCwCw.qAjg…</text>
+<text x="780" y="67.0" font-size="12" fill="#2563EB" font-weight="700" text-anchor="start" xml:space="preserve">{"username":"alice"}</text>
+<path d="M60,88 L60,98" fill="none" stroke="#475569" stroke-width="1.7" marker-end="url(#ah-gray)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="10" y="98" width="1080" height="54" rx="10" fill="#fff" stroke="#E2E8F0" stroke-width="1.2"/>
+<text x="24" y="131.0" font-size="13.5" fill="#475569" font-weight="800" text-anchor="start" xml:space="preserve">GET /me</text>
+<text x="200" y="131.0" font-size="11.5" fill="#0F172A" font-weight="700" text-anchor="start" xml:space="preserve">(Set-Cookie 없음)</text>
+<text x="780" y="131.0" font-size="12" fill="#64748B" font-weight="700" text-anchor="start" xml:space="preserve">읽기만 했으므로 쿠키를 다시 보내지 않음</text>
+<path d="M60,152 L60,162" fill="none" stroke="#475569" stroke-width="1.7" marker-end="url(#ah-gray)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="10" y="162" width="1080" height="54" rx="10" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.2"/>
+<text x="24" y="195.0" font-size="13.5" fill="#2563EB" font-weight="800" text-anchor="start" xml:space="preserve">GET /visit</text>
+<text x="200" y="195.0" font-size="11.5" fill="#0F172A" font-weight="700" text-anchor="start" xml:space="preserve">session=eyJ1c2VybmFtZSI6…InZpc2l0cyI6IDF9.….1ijo…</text>
+<text x="780" y="195.0" font-size="12" fill="#2563EB" font-weight="700" text-anchor="start" xml:space="preserve">{"username":"alice","visits":1}</text>
+<path d="M60,216 L60,226" fill="none" stroke="#475569" stroke-width="1.7" marker-end="url(#ah-gray)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="10" y="226" width="1080" height="54" rx="10" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.2"/>
+<text x="24" y="259.0" font-size="13.5" fill="#2563EB" font-weight="800" text-anchor="start" xml:space="preserve">GET /visit</text>
+<text x="200" y="259.0" font-size="11.5" fill="#0F172A" font-weight="700" text-anchor="start" xml:space="preserve">session=eyJ1c2VybmFtZSI6…InZpc2l0cyI6IDJ9.….QCh1…</text>
+<text x="780" y="259.0" font-size="12" fill="#2563EB" font-weight="700" text-anchor="start" xml:space="preserve">{"username":"alice","visits":2}</text>
+<path d="M60,280 L60,290" fill="none" stroke="#475569" stroke-width="1.7" marker-end="url(#ah-gray)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="10" y="290" width="1080" height="54" rx="10" fill="#FEF3F2" stroke="#FECDCA" stroke-width="1.2"/>
+<text x="24" y="323.0" font-size="13.5" fill="#B42318" font-weight="800" text-anchor="start" xml:space="preserve">POST /logout</text>
+<text x="200" y="323.0" font-size="11.5" fill="#0F172A" font-weight="700" text-anchor="start" xml:space="preserve">session=null; expires=Thu, 01 Jan 1970 00:00:00 GMT</text>
+<text x="780" y="323.0" font-size="12" fill="#B42318" font-weight="700" text-anchor="start" xml:space="preserve">과거 만료일 → 브라우저가 쿠키 삭제</text></svg></section><section class="card" id="s4"><h2><span class="n">4</span>보안 — 위조는 막지만, 로그아웃은 서버에 기록되지 않음</h2><p class="lead">Starlette 세션은 데이터를 서버에 저장하지 않고 쿠키에 담습니다(stateless). 그래서 생기는 장점과 한계입니다.</p><svg viewBox="0 0 1100 300" role="img" xmlns="http://www.w3.org/2000/svg"><defs><marker id="ah-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563EB"/></marker><marker id="ah-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7C3AED"/></marker><marker id="ah-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#B42318"/></marker></defs><rect x="10" y="10" width="530" height="280" rx="12" fill="#fff" stroke="#DDD6FE" stroke-width="1.2"/>
+<text x="28" y="38.0" font-size="14" fill="#7C3AED" font-weight="800" text-anchor="start" xml:space="preserve">위조 시도 — 막힘 ✓</text>
+<rect x="28" y="59" width="494" height="50" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="28" y="56" width="494" height="50" rx="10" fill="#fff" stroke="#FECDCA" stroke-width="1.4"/>
+<text x="275.0" y="76.6" font-size="13" fill="#B42318" font-weight="800" text-anchor="middle" xml:space="preserve">data → {"username":"admin"}로 바꿈</text>
+<text x="275.0" y="104.1" font-size="11" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">서명은 원래 것 그대로</text>
+<path d="M275,108 L275,128" fill="none" stroke="#B42318" stroke-width="1.7" marker-end="url(#ah-red)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="28" y="133" width="494" height="50" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="28" y="130" width="494" height="50" rx="10" fill="#7C3AED" stroke="#7C3AED" stroke-width="1.4"/>
+<text x="275.0" y="158.6" font-size="13" fill="#fff" font-weight="800" text-anchor="middle" xml:space="preserve">SessionMiddleware 서명 확인 실패</text>
+<path d="M275,182 L275,202" fill="none" stroke="#7C3AED" stroke-width="1.7" marker-end="url(#ah-purple)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="28" y="207" width="494" height="50" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="28" y="204" width="494" height="50" rx="10" fill="#fff" stroke="#BFDBFE" stroke-width="1.4"/>
+<text x="275.0" y="224.6" font-size="13" fill="#2563EB" font-weight="800" text-anchor="middle" xml:space="preserve">request.session = {}  →  401 Login required</text>
+<text x="275.0" y="252.1" font-size="11" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">test_forged_cookie_is_rejected</text>
+<rect x="560" y="10" width="530" height="280" rx="12" fill="#fff" stroke="#FECDCA" stroke-width="1.2"/>
+<text x="578" y="38.0" font-size="14" fill="#B42318" font-weight="800" text-anchor="start" xml:space="preserve">로그아웃의 한계 — 주의 ⚠</text>
+<rect x="578" y="59" width="494" height="50" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="578" y="56" width="494" height="50" rx="10" fill="#fff" stroke="#E2E8F0" stroke-width="1.4"/>
+<text x="825.0" y="76.6" font-size="13" fill="#475569" font-weight="800" text-anchor="middle" xml:space="preserve">로그아웃 전에 쿠키를 복사해 둠</text>
+<text x="825.0" y="104.1" font-size="11" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">(탈취 · 다른 브라우저)</text>
+<path d="M825,108 L825,128" fill="none" stroke="#B42318" stroke-width="1.7" marker-end="url(#ah-red)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="578" y="133" width="494" height="50" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="578" y="130" width="494" height="50" rx="10" fill="#fff" stroke="#E2E8F0" stroke-width="1.4"/>
+<text x="825.0" y="150.6" font-size="13" fill="#475569" font-weight="800" text-anchor="middle" xml:space="preserve">POST /logout</text>
+<text x="825.0" y="178.1" font-size="11" fill="#64748B" font-weight="400" text-anchor="middle" xml:space="preserve">내 브라우저의 쿠키만 지워짐</text>
+<path d="M825,182 L825,202" fill="none" stroke="#B42318" stroke-width="1.7" marker-end="url(#ah-red)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="578" y="207" width="494" height="50" rx="10" fill="#1E293B" opacity="0.05"/>
+<rect x="578" y="204" width="494" height="50" rx="10" fill="#B42318" stroke="#B42318" stroke-width="1.4"/>
+<text x="825.0" y="224.6" font-size="13" fill="#fff" font-weight="800" text-anchor="middle" xml:space="preserve">복사한 쿠키로 /me → {"username":"alice"}</text>
+<text x="825.0" y="252.1" font-size="11" fill="#E0E7FF" font-weight="400" text-anchor="middle" xml:space="preserve">Max-Age(1시간)까지 계속 유효 (실측)</text></svg><ul class="notes"><li>완벽한 강제 로그아웃이 필요하면 Redis·DB 같은 <b>서버 저장 세션</b>을 써야 합니다.</li><li>TODO 1 주의: <code>os.environ.get("SESSION_SECRET_KEY")</code>만 쓰면 값이 없을 때 키가 문자열 <code>"None"</code>이 되어 누구나 위조할 수 있습니다 → <code>or secrets.token_hex(32)</code></li></ul></section>
+<section class="card" id="todo"><h2><span class="n">✓</span>main.py TODO와 그림 연결</h2><p class="lead">그림의 각 부분이 학생용 main.py의 어느 TODO인지 표시했습니다.</p><div class="todo"><div><b>TODO 1</b> SESSION_SECRET_KEY → 그림 4 주의</div><div><b>TODO 2</b> add_middleware → 그림 1</div><div><b>TODO 3</b> get_session_user → 그림 1 (빈 세션 → 401)</div><div><b>TODO 4</b> POST /login (clear 후 저장) → 그림 3</div><div><b>TODO 5</b> GET /me → 그림 3</div><div><b>TODO 6</b> /visit · /logout → 그림 3</div></div></section>
+<div class="pager"><a href="05_refresh_token.html">← 05 Refresh Token</a><a href="index.html">목차</a><a href="07_practice_memo.html">07 종합 — 메모 API →</a></div>
+<footer>step_auth/05_session</footer>
+</div></body></html>
