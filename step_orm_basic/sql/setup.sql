@@ -3,7 +3,7 @@
 -- =====================================================================
 
 -- 1) 실습 시작 전: 데이터베이스 생성 (SQLAlchemy는 DB는 만들어 주지 않음)
-CREATE DATABASE IF NOT EXISTS db_name
+CREATE DATABASE IF NOT EXISTS fastapi_db
     DEFAULT CHARACTER SET utf8mb4
     COLLATE utf8mb4_unicode_ci;
 
