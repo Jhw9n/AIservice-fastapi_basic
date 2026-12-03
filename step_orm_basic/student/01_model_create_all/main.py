@@ -28,16 +28,16 @@ from sqlalchemy.orm import declarative_base
 # TODO 1-1: DATABASE_URL 작성
 #   형식: "mysql+pymysql://계정:비밀번호@localhost:3306/db_name"
 #          └DB종류┘└드라이버┘
-DATABASE_URL = ""
+DATABASE_URL = "mysql+pymysql://root:mysql1234@localhost:3306/fastapi_db"
 
 # TODO 1-2: engine = create_engine(DATABASE_URL)
-
+engine = create_engine(DATABASE_URL)
 
 # ---------------------------------------------------------------------
 # STEP 2. 모델의 부모 클래스
 # ---------------------------------------------------------------------
 # TODO 2: Base = declarative_base()
-
+Base = declarative_base()
 
 # ---------------------------------------------------------------------
 # STEP 3. 모델(테이블) 정의
@@ -47,14 +47,18 @@ DATABASE_URL = ""
 #   id       : Integer, 기본 키, 인덱스     Column(Integer, primary_key=True, index=True)
 #   username : 문자열 50자, 고유, 인덱스    Column(String(50), unique=True, index=True)
 #   email    : 문자열 120자                 ※ MySQL은 String에 길이 필수! String만 쓰면 CompileError
-
+class User(Base):
+    __tablename__ = "users"
+    id = Column(Integer, primary_key=True, index=True)
+    username = Column(String(50), unique=True, index=True)
+    email = Column(String(120), unique=True, index=True)
 
 # ---------------------------------------------------------------------
 # STEP 4. 테이블 생성
 # ---------------------------------------------------------------------
 # TODO 4: Base.metadata.create_all(bind=engine)
 #   - 테이블이 없으면 생성, 있으면 아무것도 안 함
-
+Base.metadata.create_all(bind=engine)
 
 # ---------------------------------------------------------------------
 # STEP 5. FastAPI 앱
@@ -62,6 +66,9 @@ DATABASE_URL = ""
 app = FastAPI()
 
 # TODO 5: GET "/" → {"message": "Hello, World!"} 반환
+@app.get("/")
+def read_root():
+    return{"message": "Hello, World!"}
 
 
 # ---------------------------------------------------------------------
