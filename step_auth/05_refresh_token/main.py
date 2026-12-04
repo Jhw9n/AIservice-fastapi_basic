@@ -21,7 +21,7 @@ from pydantic import BaseModel
 SECRET_KEY = os.environ.get("JWT_SECRET_KEY", "dev-only-secret-key-change-me-0123456789")
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE = timedelta(minutes=15)     # 짧게: 탈취돼도 피해 시간이 짧음
-REFRESH_TOKEN_EXPIRE = timedelta(days=7)        # 길게: 그동안 다시 로그인할 필요 없음
+REFRESH_TOKEN_EXPIRE = timedelta(days=1)        # 길게: 그동안 다시 로그인할 필요 없음
 
 app = FastAPI(title="인증 07 - Refresh Token")
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="token")
@@ -41,7 +41,6 @@ USERS_DB = {
 #   reason : None / "rotated"(사용 후 교체됨) / "logout" / "reuse"(재사용 감지로 폐기)
 REFRESH_STORE: dict[str, dict] = {}
 
-
 class RefreshIn(BaseModel):
     refresh_token: str
 
@@ -59,7 +58,8 @@ def create_access_token(username: str, role: str, expires: timedelta = ACCESS_TO
     # TODO 1: payload = {"sub": username, "role": role, "type": "access", "exp": now() + expires}
     #         → jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM) 반환
     #   ※ "type"이 핵심: 나중에 access / refresh를 구분하는 표시
-    pass
+    payload = {"sub": username, "role": role, "type": "access", "exp": now() + expires}
+    return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
 
 
 def create_refresh_token(username: str, family: str | None = None,
@@ -69,14 +69,31 @@ def create_refresh_token(username: str, family: str | None = None,
     #   ② family = family or uuid.uuid4().hex    ← 없으면(새 로그인) 새 family
     #   ③ REFRESH_STORE[jti] = {"username": username, "family": family, "revoked": False, "reason": None}
     #   ④ payload = {"sub", "type": "refresh", "jti", "family", "exp": now() + expires} → encode 반환
-    pass
+    jti = uuid.uuid4().hex
+    family = family or uuid.uuid4().hex
+    REFRESH_STORE[jti]= {"username" : username,
+                          "family"   : family,
+                          "revoked"  : False,
+                          "reason"   : None
+                         }
+    payload = {
+          "sub": username,
+          "type" : "refresh",
+          "jti" : jti,
+          "family" : family,
+          "exp" : now() + expires,
+    }
+    return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+
+
 
 
 def issue_tokens(user: dict, family: str | None = None) -> dict:
     # TODO 3: 아래 dict 반환
     #   {"access_token": create_access_token(...), "refresh_token": create_refresh_token(user["username"], family),
     #    "token_type": "bearer", "expires_in": int(ACCESS_TOKEN_EXPIRE.total_seconds())}
-    pass
+    return {"access_token": create_access_token(user["username"],user["role"]), "refresh_token": create_refresh_token(user["username"], family),
+            "token_type": "bearer", "expires_in": int(ACCESS_TOKEN_EXPIRE.total_seconds())}
 
 
 def decode_token(token: str, expected_type: str) -> dict:
@@ -87,13 +104,26 @@ def decode_token(token: str, expected_type: str) -> dict:
     #      InvalidTokenError     → "Invalid token"
     #   ② payload.get("type") != expected_type → "Invalid token type"
     #   ③ payload 반환
-    pass
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+    except ExpiredSignatureError:
+        if expected_type == "access":
+            raise unauthorized("Token has expired")
+        raise unauthorized("Refresh token has expired")
+    except InvalidTokenError:   # 위조, 형식 오류
+        raise unauthorized("Invalid token")
+    if payload.get("type") != expected_type:
+        raise unauthorized("Invalid token type")
+    return payload
 
-
+# 같은 로그인(family)의 토큰을 폐기
 def revoke_family(family: str, reason: str) -> None:
     # TODO 5: REFRESH_STORE의 모든 기록 중 family가 같고 아직 revoked가 아닌 것을
     #         revoked=True, reason=reason 으로 바꾸기
-    pass
+    for record in REFRESH_STORE.values():
+        if record["family"] == family and not record["revoked"]:
+            record["revoked"] = True
+            record["reason"]  = reason
 
 
 def get_current_user(token: str = Depends(oauth2_scheme)) -> dict:
@@ -126,20 +156,39 @@ def refresh(body: RefreshIn):
     #   ④ 회전: record["revoked"], record["reason"] = True, "rotated"
     #   ⑤ user = USERS_DB.get(payload["sub"]) → None이면 "User not found"
     #   ⑥ return issue_tokens(user, family=record["family"])     ← 같은 family 유지!
-    pass
+    payload = decode_token(body.refresh_token, "refresh")
+    record = REFRESH_STORE.get(payload["jti"])
+    if record is None:
+        raise unauthorized("Invalid refresh token")
+
+    if record["revoked"]:
+        if record["reason"]  == "rotated":
+            revoke_family(record["family"],"reuse")
+            raise unauthorized("Refresh token reuse detected")
+        raise unauthorized("Refresh token revoked")
+    record["revoked"] = True
+    record["reason"] = "rotated"
+    user = USERS_DB.get(payload["sub"])
+    if user is None:
+        raise unauthorized("User not found")
+    return issue_tokens(user, family=record["family"])
 
 
 @app.post("/logout")
 def logout(body: RefreshIn):
     # TODO 7: decode_token(…, "refresh") → record가 있으면 revoke_family(record["family"], "logout")
     #         → {"message": "logged out"}
-    pass
+    payload = decode_token(body.refresh_token, "refresh")
+    record = REFRESH_STORE.get(payload["jti"])
+    if record is not None:
+        revoke_family(record["family"],"logout")
+    return {"message": "logged out"}
 
 
 @app.get("/me")
 def read_me(user: dict = Depends(get_current_user)):
     # TODO 8: {"username": …, "role": …} 반환 (해시 제외)
-    pass
+    return {"username": user["username"], "role": user["role"]}
 
 
 # ---------------------------------------------------------------------
